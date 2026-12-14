@@ -2,6 +2,8 @@
 
 Build one two-hour demo. A tiny Transformer learns from its own proof attempts, guides a search for `P -> P`, and shows the audience which actions it considered.
 
+This file is the contract. `SPEC.md` is background reading: where the two disagree, this file wins.
+
 ## Roles and timeline
 
 Your session starts with a line `ROLE=<core|learning|frontend>`. Own only your directory and its tests. The integrator is the human running the hackathon. To change the contract, append a proposal to `CONTRACT_CHANGES.md` and keep working against the current contract until the integrator accepts it.
@@ -49,6 +51,7 @@ State   = (stack: tuple[Formula, ...], next_var: int)
 parse(text: str) -> Formula       # raises ValueError
 render(f: Formula) -> str         # canonical text, e.g. "x0 -> x0"
 rpn(f: Formula) -> list[str]      # tokens: "->", "~", "V0", "V1", …; variables renumbered by first occurrence
+observe(stack, goal) -> list[str] # model input: each stack formula + "SEP", then "GOAL" + goal; one renaming map for the whole stack, a separate one for the goal
 step(state, action: str) -> State | None   # None if illegal; action in ACTIONS
 mask(state, remaining: int) -> list[bool]  # length 4, order ACTIONS
 solved(state, goal: Formula) -> bool
@@ -69,11 +72,21 @@ MP   [a->a]                                   # c=a, d=b->a
 ## Learning (Algorithm 1, inline)
 
 1. **Bootstrap.** Run random legal rollouts up to the horizon from the empty state.
-2. **Relabel.** Every singleton stack reached during a rollout becomes a goal. Its action prefix is a proof of that goal.
-3. **Examples.** For each step in each prefix, input = `rpn` of every stack formula (separated by `SEP`), then `GOAL`, then `rpn(goal)`. Target = the action taken.
+2. **Relabel.** Every singleton stack reached during a rollout becomes a goal. Its action prefix is a proof of that goal. Do not stop a rollout at its first singleton, or the data will contain only axioms. Keep the set of discovered goals `G` (canonical, deduplicated) across rounds.
+3. **Examples.** For each step in each prefix, input = `core.observe(stack_before_step, goal)`. Target = the action taken. Store the mask the rollout actually used at that step (with its original remaining steps). Skip steps whose mask is all false.
 4. **Train** a tiny Transformer (≤2 layers, d=64) with cross-entropy over the 4 actions, with illegal actions masked to `-inf`.
-5. **Iterate.** Replace random rollouts with sampling from the policy (temperature 1) and repeat steps 2 to 4 for a fixed number of rounds.
-6. **Inference.** Best-first search: score each node by the summed log-probability of its path, then expand the highest-scoring node. Stop when solved, or report a cutoff when the budget is spent.
+5. **Iterate.** Replace random rollouts with sampling from the policy (temperature 1), conditioned on a goal sampled uniformly from a snapshot of `G`, and repeat steps 2 to 4 for a fixed number of rounds. Relabel with the formula actually reached, even when it differs from the sampled goal. Build a fresh example set each round.
+6. **Inference.** Best-first search, as below.
+
+**Search rules.**
+- Priority = summed log-probability of the path. Break ties by ascending node `id`.
+- Check `solved` when a node is popped, before expanding it.
+- A node whose mask is all false is terminal: skip it without spending budget.
+- Budget counts expansions, i.e. policy evaluations. Each expansion evaluates the policy once, records the full masked distribution as one event, and creates one child per legal action in `ACTIONS` order.
+- Never merge nodes, even when their stacks coincide.
+- `status`: `solved` when a popped node is solved, `cutoff` when the budget is spent with frontier left, `exhausted` when the frontier empties.
+
+**Checkpoint.** `checkpoints/policy.pt` stores the weights together with the model config, vocabulary, `ACTIONS` order, horizon, seed and training metrics. Load on CPU in eval mode (dropout off). Raise `ValueError` for an incompatible checkpoint (different action order or vocabulary); the API reports it as a 503.
 
 `learning.load_policy(path)` returns a policy. `load_policy(None)` returns the uniform policy over legal actions.
 `learning.search.search(goal: Formula, policy, horizon=7, budget=256) -> dict` returns the API response body below.
