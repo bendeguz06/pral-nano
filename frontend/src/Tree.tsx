@@ -8,12 +8,14 @@ type Props = {
   layout: Layout;
   expanded: Set<number>;
   selected: number | null;
+  proof: Set<number>; // empty: no highlight
+  proofOk: boolean;
   onSelect: (id: number) => void;
 };
 
 const PAD = 40;
 
-function Tree({ trace, layout, expanded, selected, onSelect }: Props) {
+function Tree({ trace, layout, expanded, selected, proof, proofOk, onSelect }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>();
@@ -44,13 +46,13 @@ function Tree({ trace, layout, expanded, selected, onSelect }: Props) {
   const { x, y } = layout;
   return (
     <svg ref={svgRef} className="tree">
-      <g ref={gRef}>
+      <g ref={gRef} className={proof.size ? `has-proof ${proofOk ? "" : "proof-bad"}` : ""}>
         <g className="edges">
           {trace.nodes.map((n) => {
             if (n.parent === null) return null;
             const x0 = x[n.parent] + CARD_W, y0 = y[n.parent], x1 = x[n.id], y1 = y[n.id];
             return (
-              <g key={n.id} className="edge">
+              <g key={n.id} className={proof.has(n.id) && proof.has(n.parent) ? "edge proof" : "edge"}>
                 <path
                   d={`M${x0},${y0} C${x0 + 40},${y0} ${x1 - 80},${y1} ${x1 - 62},${y1} L${x1},${y1}`}
                   strokeWidth={0.6 + 4.5 * n.p}
@@ -67,6 +69,7 @@ function Tree({ trace, layout, expanded, selected, onSelect }: Props) {
             const top = n.stack.at(-1);
             const cls = ["node", expanded.has(n.id) ? "expanded" : "frontier"];
             if (n.id === selected) cls.push("selected");
+            if (proof.has(n.id)) cls.push("proof");
             return (
               <g
                 key={n.id}

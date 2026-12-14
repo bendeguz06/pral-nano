@@ -68,3 +68,29 @@ body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans
 .probs .num { text-align: right; font-family: var(--mono); width: 48px; }
 .probs .masked th, .probs .na { color: #59636f; }
 .probs .na { font-style: italic; padding-left: 8px; }
+
+/* Proof highlight: green path, everything else dimmed. Red if verification failed. */
+.has-proof .node:not(.proof), .has-proof .edge:not(.proof) { opacity: .2; }
+.has-proof { --hl: var(--green); }
+.has-proof.proof-bad { --hl: var(--red); }
+.edge.proof path { stroke: var(--hl); }
+.edge.proof text { fill: var(--hl); font-weight: 700; }
+.node.proof .card { stroke: var(--hl); stroke-width: 2.2; }
+.node.proof.expanded .card { fill: #123824; }
+.proof-bad .node.proof.expanded .card { fill: #3a1515; }
+
+.outcome {
+  position: absolute; left: 16px; bottom: 16px; max-width: 560px;
+  padding: 12px 14px; border-radius: 6px; background: rgba(18, 24, 32, .94);
+  border: 1px solid var(--line); font-size: 14px;
+}
+.outcome.cutoff { border-color: var(--amber); color: var(--amber); }
+.outcome.exhausted { border-color: var(--muted); }
+.outcome.solved.ok { border-color: var(--green); }
+.outcome.solved.bad { border-color: var(--red); }
+.outcome .headline { display: flex; gap: 14px; align-items: baseline; }
+.verified { color: var(--green); font-weight: 700; }
+.failed { color: var(--red); font-weight: 700; }
+.steps { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 8px 0 0; padding: 0; counter-reset: st; }
+.steps li { counter-increment: st; font: 12.5px var(--mono); padding: 2px 7px; border: 1px solid var(--line); border-radius: 3px; }
+.steps li::before { content: counter(st) ". "; color: var(--muted); }
