@@ -7,6 +7,8 @@ type Props = {
   trace: Trace;
   layout: Layout;
   expanded: Set<number>;
+  visible: Set<number>; // replay: nodes created so far
+  current: number | null; // replay: node expanded by the latest event
   selected: number | null;
   proof: Set<number>; // empty: no highlight
   proofOk: boolean;
@@ -15,7 +17,7 @@ type Props = {
 
 const PAD = 40;
 
-function Tree({ trace, layout, expanded, selected, proof, proofOk, onSelect }: Props) {
+function Tree({ trace, layout, expanded, visible, current, selected, proof, proofOk, onSelect }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>();
@@ -49,7 +51,7 @@ function Tree({ trace, layout, expanded, selected, proof, proofOk, onSelect }: P
       <g ref={gRef} className={proof.size ? `has-proof ${proofOk ? "" : "proof-bad"}` : ""}>
         <g className="edges">
           {trace.nodes.map((n) => {
-            if (n.parent === null) return null;
+            if (n.parent === null || !visible.has(n.id)) return null;
             const x0 = x[n.parent] + CARD_W, y0 = y[n.parent], x1 = x[n.id], y1 = y[n.id];
             return (
               <g key={n.id} className={proof.has(n.id) && proof.has(n.parent) ? "edge proof" : "edge"}>
@@ -66,10 +68,12 @@ function Tree({ trace, layout, expanded, selected, proof, proofOk, onSelect }: P
         </g>
         <g className="nodes">
           {trace.nodes.map((n) => {
+            if (!visible.has(n.id)) return null;
             const top = n.stack.at(-1);
             const cls = ["node", expanded.has(n.id) ? "expanded" : "frontier"];
             if (n.id === selected) cls.push("selected");
             if (proof.has(n.id)) cls.push("proof");
+            if (n.id === current) cls.push("current");
             return (
               <g
                 key={n.id}

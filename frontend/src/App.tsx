@@ -4,7 +4,7 @@ import Tree from "./Tree";
 import Inspector from "./Inspector";
 import Outcome from "./Outcome";
 import { FIXTURES, UNIFORM_BASELINE, type SourceId } from "./sources";
-import { eventByNode, expandedIds, layoutTrace, proofHighlight, uniformBaseline, type Trace } from "./trace";
+import { eventByNode, expandedIds, layoutTrace, proofHighlight, uniformBaseline, visibleIds, type Trace } from "./trace";
 
 type Loaded = { trace: Trace; goal: string | null; policy: string | null; fixture: boolean };
 type Live =
@@ -155,13 +155,54 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+const SPEEDS = [1, 2, 5, 10, 25, 60]; // events per second
+
 function Viewer({ trace }: { trace: Trace }) {
+  const N = trace.events.length;
   const layout = useMemo(() => layoutTrace(trace), [trace]);
-  const expanded = useMemo(() => expandedIds(trace), [trace]);
   const events = useMemo(() => eventByNode(trace), [trace]);
-  const proof = useMemo(() => proofHighlight(trace), [trace]);
+  const fullProof = useMemo(() => proofHighlight(trace), [trace]);
+
+  // Replay: null shows the whole trace; k shows the state after the first k events.
+  const [step, setStep] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(10);
+  const upTo = step ?? N;
+  const done = upTo === N;
+  const expanded = useMemo(() => expandedIds(trace, upTo), [trace, upTo]);
+  const visible = useMemo(() => visibleIds(trace, upTo), [trace, upTo]);
+  const proof = done ? fullProof : EMPTY;
+  const current = step !== null && upTo > 0 ? trace.events[upTo - 1].expand : null;
+
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => {
+      setStep((s) => {
+        const next = Math.min((s ?? 0) + 1, N);
+        if (next === N) setPlaying(false);
+        return next;
+      });
+    }, 1000 / speed);
+    return () => clearInterval(t);
+  }, [playing, speed, N]);
+
+  const play = () => {
+    if (step === null || step === N) setStep(0);
+    setPlaying(true);
+  };
+  const stepOnce = () => {
+    setPlaying(false);
+    setStep((s) => (s === null || s === N ? 1 : s + 1));
+  };
+  const reset = () => {
+    setPlaying(false);
+    setStep(0);
+  };
+
   const [selected, setSelected] = useState<number | null>(null);
   const onSelect = useCallback((id: number) => setSelected(id), []);
+  const shown = selected !== null && visible.has(selected) ? selected : null;
+
   return (
     <>
       <div className="stage">
@@ -169,22 +210,46 @@ function Viewer({ trace }: { trace: Trace }) {
           trace={trace}
           layout={layout}
           expanded={expanded}
-          selected={selected}
+          visible={visible}
+          current={current}
+          selected={shown}
           proof={proof}
           proofOk={trace.proof?.verified ?? false}
           onSelect={onSelect}
         />
-        <Outcome trace={trace} />
+        {done && <Outcome trace={trace} />}
+        <div className="replay">
+          <button onClick={reset} title="Reset to the root">⏮ Reset</button>
+          {playing ? (
+            <button onClick={() => setPlaying(false)}>⏸ Pause</button>
+          ) : (
+            <button onClick={play}>▶ Play</button>
+          )}
+          <button onClick={stepOnce}>Step ▸</button>
+          <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} title="Events per second">
+            {SPEEDS.map((v) => (
+              <option key={v} value={v}>{v}/s</option>
+            ))}
+          </select>
+          <span className="counter">
+            event {upTo} / {N}
+          </span>
+          {step !== null && (
+            <button onClick={() => { setPlaying(false); setStep(null); }}>Show all</button>
+          )}
+        </div>
       </div>
-      {selected !== null && (
+      {shown !== null && (
         <Inspector
           trace={trace}
-          id={selected}
-          event={expanded.has(selected) ? events.get(selected) : undefined}
-          isProofEnd={trace.proof?.node_ids.at(-1) === selected}
+          id={shown}
+          event={expanded.has(shown) ? events.get(shown) : undefined}
+          isProofEnd={done && trace.proof?.node_ids.at(-1) === shown}
           onClose={() => setSelected(null)}
         />
       )}
     </>
   );
 }
+
+const EMPTY = new Set<number>();

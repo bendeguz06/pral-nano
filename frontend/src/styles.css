@@ -126,3 +126,16 @@ body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans
 .empty code { font-family: var(--mono); }
 .cmp { color: var(--muted); margin-left: 6px; }
 .cmp b { color: var(--text); }
+
+.node.current .card { stroke: var(--amber); stroke-width: 2.6; stroke-dasharray: none; }
+
+.replay {
+  position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; border-radius: 6px; background: rgba(18, 24, 32, .94); border: 1px solid var(--line);
+}
+.replay button, .replay select {
+  background: #0b1016; color: var(--text); border: 1px solid var(--line);
+  border-radius: 4px; padding: 4px 8px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.replay button:hover { border-color: var(--accent); }
+.counter { font: 12px var(--mono); color: var(--muted); min-width: 110px; text-align: center; }
