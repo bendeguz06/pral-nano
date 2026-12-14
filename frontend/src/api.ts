@@ -17,13 +17,21 @@ function detailText(detail: unknown): string {
 }
 
 /** POST /api/search. Throws ApiError on any failure; never substitutes other data. */
-export async function searchLive(goal: string, horizon = 7, budget = 256, signal?: AbortSignal): Promise<LiveResult> {
+export type PolicyChoice = "auto" | "checkpoint" | "uniform";
+
+export async function searchLive(
+  goal: string,
+  horizon = 7,
+  budget = 256,
+  signal?: AbortSignal,
+  policy?: PolicyChoice,
+): Promise<LiveResult> {
   let res: Response;
   try {
     res = await fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal, horizon, budget }),
+      body: JSON.stringify(policy ? { goal, horizon, budget, policy } : { goal, horizon, budget }),
       signal,
     });
   } catch (e) {

@@ -3,8 +3,8 @@ import { ApiError, searchLive } from "./api";
 import Tree from "./Tree";
 import Inspector from "./Inspector";
 import Outcome from "./Outcome";
-import { FIXTURES, type SourceId } from "./sources";
-import { eventByNode, expandedIds, layoutTrace, proofHighlight, type Trace } from "./trace";
+import { FIXTURES, UNIFORM_BASELINE, type SourceId } from "./sources";
+import { eventByNode, expandedIds, layoutTrace, proofHighlight, uniformBaseline, type Trace } from "./trace";
 
 type Loaded = { trace: Trace; goal: string | null; policy: string | null; fixture: boolean };
 type Live =
@@ -14,6 +14,13 @@ type Live =
   | { kind: "ok"; goal: string; trace: Trace; policy: string | null; run: number };
 
 const LIVE_GOAL = "P -> P";
+
+/** Uniform-policy result for the same goal: from a real fixture, a live uniform run, or nothing. */
+type Baseline =
+  | { kind: "none" }
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  | { kind: "ok"; status: Trace["status"]; expansions: number; from: "fixture" | "live" };
 
 export default function App() {
   const [source, setSource] = useState<SourceId>("solved");
@@ -34,9 +41,33 @@ export default function App() {
     }
   }, []);
 
+  // Live uniform run for goals without a uniform fixture (AGENTS.md: "policy": "uniform").
+  const [liveBaseline, setLiveBaseline] = useState<Baseline>({ kind: "none" });
+  const liveRun = live.kind === "ok" ? live.run : null;
+  const liveGoal = live.kind === "ok" ? live.goal : null;
+  useEffect(() => {
+    if (liveRun === null || liveGoal === null || uniformBaseline(liveGoal, UNIFORM_BASELINE) !== null) {
+      setLiveBaseline({ kind: "none" });
+      return;
+    }
+    const ctl = new AbortController();
+    setLiveBaseline({ kind: "loading" });
+    searchLive(liveGoal, 7, 256, ctl.signal, "uniform").then(
+      (r) => setLiveBaseline({ kind: "ok", status: r.trace.status, expansions: r.trace.events.length, from: "live" }),
+      (e) => !ctl.signal.aborted && setLiveBaseline({ kind: "error", message: String(e?.message ?? e) }),
+    );
+    return () => ctl.abort();
+  }, [liveRun, liveGoal]);
+
   useEffect(() => {
     if (source === "live" && live.kind === "idle") runLive(LIVE_GOAL);
   }, [source, live.kind, runLive]);
+
+  const baseline = (goal: string | null): Baseline => {
+    const n = uniformBaseline(goal, UNIFORM_BASELINE);
+    if (n !== null) return { kind: "ok", status: "solved", expansions: n, from: "fixture" };
+    return source === "live" ? liveBaseline : { kind: "none" };
+  };
 
   const loaded: Loaded | null =
     source !== "live" ? { ...FIXTURES[source], fixture: true } :
@@ -70,7 +101,10 @@ export default function App() {
             <Field label="Status">
               <span className={`status ${loaded.trace.status}`}>{loaded.trace.status}</span>
             </Field>
-            <Field label="Expansions">{loaded.trace.events.length}</Field>
+            <Field label="Expansions">
+              {loaded.trace.events.length}
+              <BaselineText b={baseline(loaded.goal)} />
+            </Field>
             <Field label="Policy">
               {loaded.policy ?? (
                 <span className="warn" title="The API must list X-Policy in CORS expose_headers">
@@ -95,6 +129,21 @@ export default function App() {
         )}
       </main>
     </div>
+  );
+}
+
+function BaselineText({ b }: { b: Baseline }) {
+  if (b.kind === "none") return null;
+  if (b.kind === "loading") return <span className="cmp">· uniform: running…</span>;
+  if (b.kind === "error") return <span className="cmp" title={b.message}>· uniform: unavailable</span>;
+  const n = b.expansions;
+  const src = b.from === "fixture" ? "fixture" : "live";
+  if (b.status === "solved")
+    return <span className="cmp" title={`uniform policy, ${src}`}>· uniform policy: <b>{n}</b></span>;
+  return (
+    <span className="cmp" title={`uniform policy, ${src}`}>
+      · uniform policy: {b.status === "cutoff" ? `no proof within ${n}` : `exhausted after ${n}, no proof`}
+    </span>
   );
 }
 

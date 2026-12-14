@@ -124,3 +124,5 @@ body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans
 .empty.error { color: var(--text); border: 1px solid var(--red); border-radius: 6px; }
 .empty.error h2 { color: var(--red); margin: 0 0 8px; font-size: 17px; }
 .empty code { font-family: var(--mono); }
+.cmp { color: var(--muted); margin-left: 6px; }
+.cmp b { color: var(--text); }
