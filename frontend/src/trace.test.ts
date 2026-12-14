@@ -7,6 +7,8 @@ import {
   eventChildMismatches,
   expandedIds,
   layoutTrace,
+  displayStack,
+  exploredIds,
   proofHighlight,
   uniformBaseline,
   validateTrace,
@@ -96,5 +98,22 @@ describe("uniform baseline", () => {
   it("shows nothing for other goals", () => {
     expect(uniformBaseline("P -> (Q -> Q)", known)).toBeNull();
     expect(uniformBaseline(null, known)).toBeNull();
+  });
+});
+
+describe("displayStack", () => {
+  it("renames variables to letters across the whole stack", () => {
+    expect(displayStack(["x3 -> x7 -> x3", "x7 -> ~x9"])).toEqual(["A → B → A", "B → ¬C"]);
+  });
+});
+
+describe("explored layout", () => {
+  it("keeps expanded nodes and the proof path, drops untouched candidates", () => {
+    const t = fixtures.solved;
+    const keep = exploredIds(t);
+    expect(keep.size).toBeLessThan(t.nodes.length);
+    for (const id of t.proof!.node_ids) expect(keep.has(id)).toBe(true);
+    const l = layoutTrace(t, keep);
+    for (const id of keep) expect(l.x[id]).toBeTypeOf("number");
   });
 });

@@ -1,243 +1,174 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, searchLive } from "./api";
+import { ApiError, checkGoal, searchLive, toAscii } from "./api";
+import Composer, { type CheckState } from "./Keyboard";
 import Tree from "./Tree";
 import Inspector from "./Inspector";
-import Outcome from "./Outcome";
-import { pretty } from "./trace";
-import { FIXTURES, UNIFORM_BASELINE, type SourceId } from "./sources";
-import { eventByNode, expandedIds, layoutTrace, proofHighlight, uniformBaseline, visibleIds, type Trace } from "./trace";
+import Outcome, { type Baseline } from "./Outcome";
+import Settings, { DEFAULT_SETTINGS, type SettingsValue } from "./Settings";
+import { ACTION_INFO } from "./actions";
+import { FIXTURES, UNIFORM_BASELINE } from "./sources";
+import { ACTIONS, eventByNode, expandedIds, exploredIds, layoutTrace, pretty, proofHighlight, uniformBaseline, type Trace } from "./trace";
 
-type Loaded = { trace: Trace; goal: string | null; policy: string | null; fixture: boolean };
 type Live =
   | { kind: "idle" }
   | { kind: "loading"; goal: string }
   | { kind: "error"; goal: string; message: string }
   | { kind: "ok"; goal: string; trace: Trace; policy: string | null; run: number };
 
-const DEFAULT_GOAL = "P -> P";
-
-/** Uniform-policy result for the same goal: from a real fixture, a live uniform run, or nothing. */
-type Baseline =
-  | { kind: "none" }
-  | { kind: "loading" }
-  | { kind: "error"; message: string }
-  | { kind: "ok"; status: Trace["status"]; expansions: number; from: "fixture" | "live" };
-
 export default function App() {
-  const [source, setSource] = useState<SourceId>("live");
+  const [settings, setSettings] = useState<SettingsValue>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [goalInput, setGoalInput] = useState("");
   const [live, setLive] = useState<Live>({ kind: "idle" });
-  const [goalInput, setGoalInput] = useState(DEFAULT_GOAL);
   const abort = useRef<AbortController>();
   const runs = useRef(0);
+  const isLive = settings.source === "live";
 
-  const runLive = useCallback(async (goal: string) => {
+  // Python (core.parse + a truth table) says whether the goal is well formed and provable, as you type.
+  const [check, setCheck] = useState<CheckState>({ kind: "empty" });
+  useEffect(() => {
+    if (!goalInput.trim()) return setCheck({ kind: "empty" });
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      setCheck({ kind: "checking" });
+      checkGoal(goalInput, ctl.signal).then(
+        (c) => setCheck({ kind: "done", check: c }),
+        (e) => !ctl.signal.aborted && setCheck({ kind: "error", message: String(e?.message ?? e) }),
+      );
+    }, 180);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [goalInput]);
+
+  const run = useCallback(async () => {
+    const goal = goalInput.trim();
+    if (!goal) return;
     abort.current?.abort();
     const ctl = (abort.current = new AbortController());
-    setLive({ kind: "loading", goal });
     try {
-      const r = await searchLive(goal, 7, 256, ctl.signal);
-      setLive({ kind: "ok", goal, ...r, run: ++runs.current });
+      const c = await checkGoal(goal, ctl.signal);
+      setCheck({ kind: "done", check: c });
+      if (!c.ok) return;
+      const ascii = toAscii(goal);
+      setLive({ kind: "loading", goal: ascii });
+      const r = await searchLive(ascii, settings.horizon, settings.budget, ctl.signal, settings.policy);
+      setLive({ kind: "ok", goal: ascii, ...r, run: ++runs.current });
     } catch (e) {
       if (ctl.signal.aborted) return;
       setLive({ kind: "error", goal, message: e instanceof ApiError ? e.message : String(e) });
     }
-  }, []);
+  }, [goalInput, settings.horizon, settings.budget, settings.policy]);
 
-  // Live uniform run for goals without a uniform fixture (AGENTS.md: "policy": "uniform").
+  // Uniform-guessing count for the same goal: a saved run for P -> P, otherwise a live uniform search.
   const [liveBaseline, setLiveBaseline] = useState<Baseline>({ kind: "none" });
-  const liveRun = live.kind === "ok" ? live.run : null;
-  const liveGoal = live.kind === "ok" ? live.goal : null;
+  const okRun = live.kind === "ok" ? live : null;
   useEffect(() => {
-    if (liveRun === null || liveGoal === null || uniformBaseline(liveGoal, UNIFORM_BASELINE) !== null) {
-      setLiveBaseline({ kind: "none" });
-      return;
-    }
+    if (!okRun || !settings.compare || okRun.policy === "uniform") return setLiveBaseline({ kind: "none" });
+    const known = settings.horizon === 7 && settings.budget === 256 ? uniformBaseline(okRun.goal, UNIFORM_BASELINE) : null;
+    if (known !== null) return setLiveBaseline({ kind: "ok", status: "solved", expansions: known });
     const ctl = new AbortController();
     setLiveBaseline({ kind: "loading" });
-    searchLive(liveGoal, 7, 256, ctl.signal, "uniform").then(
-      (r) => setLiveBaseline({ kind: "ok", status: r.trace.status, expansions: r.trace.events.length, from: "live" }),
+    searchLive(okRun.goal, settings.horizon, settings.budget, ctl.signal, "uniform").then(
+      (r) => setLiveBaseline({ kind: "ok", status: r.trace.status, expansions: r.trace.events.length }),
       (e) => !ctl.signal.aborted && setLiveBaseline({ kind: "error", message: String(e?.message ?? e) }),
     );
     return () => ctl.abort();
-  }, [liveRun, liveGoal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [okRun?.run, settings.compare]);
 
-  const baseline = (goal: string | null): Baseline => {
-    const n = uniformBaseline(goal, UNIFORM_BASELINE);
-    if (n !== null) return { kind: "ok", status: "solved", expansions: n, from: "fixture" };
-    return source === "live" ? liveBaseline : { kind: "none" };
-  };
+  const shown = isLive
+    ? okRun && { trace: okRun.trace, policy: okRun.policy, key: `live-${okRun.run}`, baseline: liveBaseline }
+    : (() => {
+        const f = FIXTURES[settings.source as keyof typeof FIXTURES];
+        const n = settings.compare ? uniformBaseline(f.goal, UNIFORM_BASELINE) : null;
+        return {
+          trace: f.trace, policy: f.policy, key: settings.source,
+          baseline: (n !== null && f.policy !== "uniform" ? { kind: "ok", status: "solved", expansions: n } : { kind: "none" }) as Baseline,
+        };
+      })();
 
-  const loaded: Loaded | null =
-    source !== "live" ? { ...FIXTURES[source], fixture: true } :
-    live.kind === "ok" ? { trace: live.trace, goal: live.goal, policy: live.policy, fixture: false } :
-    null;
+  const [selected, setSelected] = useState<number | null>(null);
+  useEffect(() => setSelected(null), [shown?.key]);
 
   return (
     <div className="app">
-      <header className="masthead">
-        <span className="signature">pral-nano</span>
-        {source === "live" ? (
-          <form
-            className="goalform"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (goalInput.trim()) runLive(goalInput.trim());
-            }}
-          >
-            <input
-              value={goalInput}
-              onChange={(e) => setGoalInput(e.target.value)}
-              placeholder="P -> (Q -> Q)"
-              aria-label="Goal"
-              spellCheck={false}
-            />
-            <button type="submit" className="btn" disabled={live.kind === "loading" || !goalInput.trim()}>
-              {live.kind === "loading" ? "Running…" : "Run"}
-            </button>
-          </form>
+      <aside className="panel">
+        <header className="brand">
+          <h1>pral-nano</h1>
+          <button className="icon-btn gear" onClick={() => setSettingsOpen(true)} aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
+                d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+            </svg>
+          </button>
+        </header>
+        <p className="tagline">A tiny Transformer learns to prove logic formulas from its own attempts.</p>
+
+        {isLive ? (
+          <Composer value={goalInput} onChange={setGoalInput} check={check} onRun={run} running={live.kind === "loading"} />
         ) : (
-          <span className="goalform">
-            <span className="tag">fixture</span>
-            <span className="formula">{loaded?.goal ? pretty(loaded.goal) : "hand-written sample"}</span>
-          </span>
+          <p className="saved">
+            Saved run{FIXTURES[settings.source as keyof typeof FIXTURES].goal ? <> for <code>{pretty(FIXTURES[settings.source as keyof typeof FIXTURES].goal!)}</code></> : ""}.
+            <button className="text-btn" onClick={() => setSettings({ ...settings, source: "live" })}>Back to live</button>
+          </p>
         )}
-        <select className="source" value={source} onChange={(e) => setSource(e.target.value as SourceId)} aria-label="Source">
-          <option value="live">Live search</option>
-          {Object.entries(FIXTURES).map(([id, f]) => (
-            <option key={id} value={id}>{f.label}</option>
-          ))}
-        </select>
-      </header>
+
+        {isLive && live.kind === "error" && <p className="alert">{live.message}</p>}
+        {shown && <Outcome trace={shown.trace} policy={shown.policy} baseline={shown.baseline} onSelect={setSelected} selected={selected} />}
+
+        <section className="moves" aria-label="Moves">
+          <h2>The four moves</h2>
+          <p className="muted small">
+            The prover keeps a stack of proven formulas. Each move adds an axiom or combines the top two.
+            The proof is done when the stack holds just the goal.
+          </p>
+          <ul>
+            {ACTIONS.map((a) => (
+              <li key={a}>
+                <span className={`chip act-${a}`}>{a}</span>
+                <span>
+                  <span className="name">{ACTION_INFO[a].name}</span>
+                  {ACTION_INFO[a].schema && <code>{ACTION_INFO[a].schema}</code>}
+                  <span className="what">{ACTION_INFO[a].what}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </aside>
+
       <main className="canvas">
-        {loaded ? (
-          <Viewer
-            key={source === "live" && live.kind === "ok" ? `live-${live.run}` : source}
-            trace={loaded.trace}
-            policy={source === "live" ? loaded.policy ?? "unknown" : null}
-            baseline={baseline(loaded.goal)}
-          />
-        ) : live.kind === "error" ? (
-          <div className="message error">
-            <p>{live.message}</p>
-            <p className="muted">Goal <span className="formula">{pretty(live.goal)}</span>. Nothing else is shown in its place.</p>
-          </div>
+        {shown ? (
+          <Viewer key={shown.key} trace={shown.trace} showUnexplored={settings.showUnexplored} selected={selected} onSelect={setSelected} />
         ) : live.kind === "loading" ? (
-          <div className="message">Searching for <span className="formula">{pretty(live.goal)}</span>…</div>
-        ) : (
-          <div className="message muted">Enter a goal and press Run.</div>
-        )}
+          <div className="canvas-msg"><span className="spinner dark" /> Searching for <code>{pretty(live.goal)}</code></div>
+        ) : null}
       </main>
+
+      {settingsOpen && (
+        <Settings value={settings} onChange={setSettings} onClose={() => setSettingsOpen(false)} lastPolicy={okRun?.policy ?? null} />
+      )}
     </div>
   );
 }
 
-const SPEEDS = [2, 5, 10, 25, 60]; // events per second
-
-function Viewer({ trace, policy, baseline }: { trace: Trace; policy: string | null; baseline: Baseline }) {
-  const N = trace.events.length;
-  const layout = useMemo(() => layoutTrace(trace), [trace]);
+function Viewer({ trace, showUnexplored, selected, onSelect }: {
+  trace: Trace; showUnexplored: boolean; selected: number | null; onSelect: (id: number | null) => void;
+}) {
+  const explored = useMemo(() => exploredIds(trace), [trace]);
+  const all = useMemo(() => new Set(trace.nodes.map((n) => n.id)), [trace]);
+  const shown = showUnexplored ? all : explored;
+  const layout = useMemo(() => layoutTrace(trace, shown), [trace, shown]);
+  const expanded = useMemo(() => expandedIds(trace), [trace]);
   const events = useMemo(() => eventByNode(trace), [trace]);
-  const fullProof = useMemo(() => proofHighlight(trace), [trace]);
-  const proofIds = useMemo(() => (fullProof.size ? [...fullProof] : undefined), [fullProof]);
-
-  // Every new trace replays from the root. step = number of events revealed.
-  const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(N > 0);
-  const [speed, setSpeed] = useState(10);
-  const [epoch, setEpoch] = useState(0);
-  const done = step === N;
-  const expanded = useMemo(() => expandedIds(trace, step), [trace, step]);
-  const visible = useMemo(() => visibleIds(trace, step), [trace, step]);
-  const proof = done ? fullProof : EMPTY;
-  const current = !done && step > 0 ? trace.events[step - 1].expand : null;
-
-  useEffect(() => {
-    if (!playing) return;
-    const t = setInterval(() => {
-      setStep((s) => {
-        const next = Math.min(s + 1, N);
-        if (next === N) setPlaying(false);
-        return next;
-      });
-    }, 1000 / speed);
-    return () => clearInterval(t);
-  }, [playing, speed, N]);
-
-  const [selected, setSelected] = useState<number | null>(null);
-  const onSelect = useCallback((id: number) => setSelected(id), []);
-  const shown = selected !== null && visible.has(selected) ? selected : null;
+  const proof = useMemo(() => proofHighlight(trace), [trace]);
+  const pick = useCallback((id: number) => onSelect(id), [onSelect]);
+  const sel = selected !== null && shown.has(selected) ? selected : null;
 
   return (
-    <div className="viewer">
-      <div className="statusline">
-        <div className="narration">
-          {done ? <Outcome trace={trace} baseline={<BaselineText b={baseline} />} /> : (
-            <span className="muted">
-              Searching · expansion {step} of {N}
-            </span>
-          )}
-        </div>
-        <div className="replay">
-          {policy && <span className="muted policy">policy {policy}</span>}
-          {playing ? (
-            <button className="link" onClick={() => setPlaying(false)}>Pause</button>
-          ) : (
-            <button className="link" onClick={() => { if (done) setStep(0); setPlaying(true); setEpoch((e) => e + 1); }}>
-              {done ? "Replay" : "Play"}
-            </button>
-          )}
-          <button className="link" onClick={() => { setPlaying(false); setStep((s) => Math.min(s + 1, N)); }} disabled={done}>
-            Step
-          </button>
-          <button className="link" onClick={() => { setPlaying(false); setStep(N); }} disabled={done}>
-            Skip to end
-          </button>
-          <select className="speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speed">
-            {SPEEDS.map((v) => <option key={v} value={v}>{v}/s</option>)}
-          </select>
-        </div>
-      </div>
-      <div className="body">
-        <div className="stage">
-          <Tree
-            trace={trace}
-            layout={layout}
-            expanded={expanded}
-            visible={visible}
-            current={current}
-            selected={shown}
-            proof={proof}
-            proofOk={trace.proof?.verified ?? false}
-            onSelect={onSelect}
-            camera={done ? { kind: "fit", ids: proofIds } : playing ? { kind: "follow", id: current ?? 0 } : null}
-            cameraEpoch={epoch}
-          />
-        </div>
-        {shown !== null && (
-          <Inspector
-            trace={trace}
-            id={shown}
-            event={expanded.has(shown) ? events.get(shown) : undefined}
-            isProofEnd={done && trace.proof?.node_ids.at(-1) === shown}
-            onClose={() => setSelected(null)}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-const EMPTY = new Set<number>();
-
-function BaselineText({ b }: { b: Baseline }) {
-  if (b.kind === "none") return null;
-  if (b.kind === "loading") return <span className="muted">uniform policy: running…</span>;
-  if (b.kind === "error") return <span className="muted" title={b.message}>uniform policy: unavailable</span>;
-  const n = b.expansions;
-  return (
-    <span className="muted">
-      uniform policy:{" "}
-      {b.status === "solved" ? `${n} expansions` : b.status === "cutoff" ? `no proof within ${n}` : `exhausted after ${n}`}
-    </span>
+    <>
+      <Tree trace={trace} layout={layout} shown={shown} expanded={expanded} selected={sel} proof={proof}
+        proofOk={trace.proof?.verified ?? false} onSelect={pick} />
+      {sel !== null && <Inspector trace={trace} id={sel} event={events.get(sel)} onClose={() => onSelect(null)} />}
+    </>
   );
 }

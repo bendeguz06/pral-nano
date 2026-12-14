@@ -1,66 +1,76 @@
-import { ACTIONS, depthOf, pct, pretty, type Trace, type TraceEvent } from "./trace";
+import { ACTION_INFO } from "./actions";
+import { ACTIONS, depthOf, displayStack, pct, type Trace, type TraceEvent } from "./trace";
 
 type Props = {
   trace: Trace;
   id: number;
-  event: TraceEvent | undefined; // undefined: not expanded (yet)
-  isProofEnd: boolean;
+  event: TraceEvent | undefined; // undefined: never expanded
   onClose: () => void;
 };
 
-export default function Inspector({ trace, id, event, isProofEnd, onClose }: Props) {
+/** Floating card for one node: the move that led here, the stack, and what the model suggested next. */
+export default function Inspector({ trace, id, event, onClose }: Props) {
   const n = trace.nodes[id];
-  return (
-    <aside className="inspector">
-      <header>
-        <h2>Node {id}</h2>
-        <button className="close" onClick={onClose} aria-label="Close inspector">×</button>
-      </header>
-      <dl className="meta">
-        <dt>Reached by</dt>
-        <dd>{n.action ? `${n.action} (${pct(n.p)}) from node ${n.parent}` : "root"}</dd>
-        <dt>Search depth</dt>
-        <dd>{depthOf(trace, id)}</dd>
-        <dt>Stack size</dt>
-        <dd>{n.stack.length}</dd>
-      </dl>
+  const stack = displayStack(n.stack);
+  const info = n.action ? ACTION_INFO[n.action] : null;
+  const onProof = trace.proof?.node_ids.includes(id) ?? false;
+  const nextOnProof = onProof ? trace.nodes[trace.proof!.node_ids[trace.proof!.node_ids.indexOf(id) + 1]]?.action : undefined;
 
-      <h3>Stack <span className="hint">bottom → top</span></h3>
-      {n.stack.length === 0 ? (
-        <p className="muted">empty</p>
+  return (
+    <aside className="inspector" aria-label={`Step details for node ${id}`}>
+      <header>
+        <div>
+          <p className="eyebrow">Step {depthOf(trace, id)}{onProof ? " · on the proof" : ""}</p>
+          <h2>
+            {n.action && <span className={`chip act-${n.action}`}>{n.action}</span>}
+            {info ? info.name : "Start"}
+          </h2>
+        </div>
+        <button className="icon-btn" onClick={onClose} aria-label="Close step details">×</button>
+      </header>
+
+      <p className="lead">
+        {info ? info.what : "The prover starts with an empty stack. Every proof is built from here."}
+        {n.action && <> The model gave this move <strong>{pct(n.p)}</strong>.</>}
+      </p>
+
+      <h3>Stack <span className="hint">top first</span></h3>
+      {stack.length === 0 ? (
+        <p className="muted small">Empty</p>
       ) : (
         <ol className="stack">
-          {n.stack.map((f, i) => (
-            <li key={i} className={i === n.stack.length - 1 ? "top" : ""}>
-              <code>{pretty(f)}</code>
-              {i === n.stack.length - 1 && <span className="tag">top</span>}
+          {[...stack].reverse().map((f, i) => (
+            <li key={i}>
+              <code>{f}</code>
+              {i === 0 && <span className="pill">top</span>}
             </li>
           ))}
         </ol>
       )}
 
-      <h3>Policy</h3>
+      <h3>What the model suggested next</h3>
       {event ? (
-        <table className="probs">
-          <tbody>
-            {ACTIONS.map((a, k) => (
-              <tr key={a} className={event.mask[k] ? "" : "masked"}>
-                <th>{a}</th>
-                {event.mask[k] ? (
-                  <>
-                    <td className="bar"><span style={{ width: `${event.probs[k] * 100}%` }} /></td>
-                    <td className="num">{pct(event.probs[k])}</td>
-                  </>
-                ) : (
-                  <td colSpan={2} className="na">unavailable</td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="probs">
+          {ACTIONS.map((a, k) => (
+            <li key={a} className={event.mask[k] ? "" : "masked"}>
+              <span className={`chip act-${a}`}>{a}</span>
+              {event.mask[k] ? (
+                <>
+                  <span className="bar"><span style={{ width: `${event.probs[k] * 100}%` }} /></span>
+                  <span className="num">{pct(event.probs[k])}</span>
+                </>
+              ) : (
+                <span className="na">not allowed here</span>
+              )}
+              {nextOnProof === a && <span className="pill good">taken</span>}
+            </li>
+          ))}
+        </ul>
       ) : (
-        <p className="muted">
-          Not expanded{isProofEnd ? " (popped as solved, so the search stopped here)" : ""}.
+        <p className="muted small">
+          {trace.proof?.node_ids.at(-1) === id
+            ? "This stack is the goal, so the search stopped here."
+            : "The search never got to this one."}
         </p>
       )}
     </aside>

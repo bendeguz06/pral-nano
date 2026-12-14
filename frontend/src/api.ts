@@ -63,3 +63,38 @@ export async function searchLive(
     throw new ApiError(res.status, (e as Error).message);
   }
 }
+
+export const CHECK_URL = API_URL.replace(/\/search$/, "/check");
+
+export type Check = {
+  ok: boolean;
+  wellFormed: boolean;
+  error?: string;
+  canonical?: string;
+  variables?: string[];
+  tautology?: boolean | null;
+  countermodel?: Record<string, boolean>;
+};
+
+/** Typed symbols (→, ¬) to the ASCII syntax core.parse reads. */
+export function toAscii(goal: string): string {
+  return goal.replace(/→/g, "->").replace(/¬/g, "~").trim();
+}
+
+/** POST /api/check: does the goal parse in Python, and is it a tautology? */
+export async function checkGoal(goal: string, signal?: AbortSignal): Promise<Check> {
+  let res: Response;
+  try {
+    res = await fetch(CHECK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal: toAscii(goal) }),
+      signal,
+    });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError(null, `Cannot reach ${CHECK_URL}. Is uvicorn running on port 8000?`);
+  }
+  if (!res.ok) throw new ApiError(res.status, `Check failed: HTTP ${res.status}`);
+  return (await res.json()) as Check;
+}
