@@ -28,3 +28,11 @@ Learning step 3 says input = `core.observe(stack, goal)`. The policy then cannot
 - Learning feeds `["CLS", *core.observe(stack, goal), f"R{remaining}"]`. `remaining` is the rollout's original steps left (training) or `horizon - depth` (search). `core.observe` is unchanged.
 - Vocabulary: `PAD CLS SEP GOAL -> ~ V0..V63 R0..R31`, max 256 tokens. Oversize input raises `ValueError`; nothing is truncated.
 - Core, API, frontend: no change.
+
+## 2026-12-14: `POST /api/check` and a formula keyboard (proposed for the demo)
+
+The audience builds the goal on an on-screen keyboard (P Q R S, ¬, →, parentheses), so the UI needs to know whether a goal is valid before it runs a search.
+
+- Request `{"goal": "P -> P"}`. Always 200. Response: `ok`, `wellFormed`, `error?`, `canonical?` (`core.render`), `variables?`, `tautology` (`true | false | null` when there are more than 12 variables), `countermodel?` (a row that makes the goal false, by the names typed).
+- The parse is `core.parse`. A goal that is not a tautology has no proof, so the frontend does not run the search for it.
+- The frontend sends `→`/`¬` as `->`/`~`. `/api/search` is unchanged.

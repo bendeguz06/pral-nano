@@ -1,160 +1,113 @@
 import { memo, useEffect, useRef } from "react";
 import { select } from "d3-selection";
-import { zoom, zoomIdentity, zoomTransform, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
-import { CARD_H, CARD_W, COL_W, pct, pretty, truncate, type Layout, type Trace } from "./trace";
+import { zoom, zoomIdentity, type ZoomBehavior } from "d3-zoom";
+import { CARD_H, CARD_W, displayStack, pct, truncate, type Layout, type Trace } from "./trace";
 
 type Props = {
   trace: Trace;
   layout: Layout;
+  shown: Set<number>; // nodes to draw
   expanded: Set<number>;
-  visible: Set<number>; // replay: nodes created so far
-  current: number | null; // replay: node expanded by the latest event
   selected: number | null;
-  proof: Set<number>; // empty: no highlight
+  proof: Set<number>;
   proofOk: boolean;
   onSelect: (id: number) => void;
-  /** Where the camera should glide: follow a node, fit the whole tree, or stay put. */
-  camera: { kind: "follow"; id: number } | { kind: "fit"; ids?: number[] } | null;
-  /** Bumped on Play/Replay: hands the camera back after the user panned or zoomed. */
-  cameraEpoch: number;
 };
 
-const FOLLOW_SCALE = 0.9;
+const PAD = 48;
+const CHIP_W = 40;
 
-const PAD = 40;
-
-function Tree({ trace, layout, expanded, visible, current, selected, proof, proofOk, onSelect, camera, cameraEpoch }: Props) {
+/** The finished search tree. Fitted to the view once; it only moves when the user pans or zooms. */
+function Tree({ trace, layout, shown, expanded, selected, proof, proofOk, onSelect }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>();
 
-  const target = useRef<ZoomTransform | null>(null);
-  const raf = useRef(0);
-  const userMoved = useRef(false);
-
-  /** Fit the given nodes (default: the whole tree) into the view. */
-  const fit = (ids?: number[]): ZoomTransform => {
+  const fitTransform = () => {
     const { width: W, height: H } = svgRef.current!.getBoundingClientRect();
-    let x0 = 0, x1 = layout.width, y0 = layout.minY - CARD_H / 2, y1 = y0 + layout.height;
-    if (ids?.length) {
-      const xs = ids.map((i) => layout.x[i]), ys = ids.map((i) => layout.y[i]);
-      x0 = Math.min(...xs); x1 = Math.max(...xs) + CARD_W;
-      y0 = Math.min(...ys) - CARD_H / 2; y1 = Math.max(...ys) + CARD_H / 2;
-    }
+    const x0 = 0, x1 = layout.width, y0 = layout.minY - CARD_H / 2, y1 = y0 + layout.height;
     const k = Math.min((W - 2 * PAD) / (x1 - x0), (H - 2 * PAD) / (y1 - y0), 1);
     return zoomIdentity.translate(W / 2 - ((x0 + x1) / 2) * k, H / 2 - ((y0 + y1) / 2) * k).scale(k);
   };
 
-  const follow = (id: number): ZoomTransform => {
-    const { width: W, height: H } = svgRef.current!.getBoundingClientRect();
-    const cx = layout.x[id] + COL_W / 2; // the node and the column of children it just created
-    const cy = layout.y[id];
-    return zoomIdentity.translate(W / 2 - cx * FOLLOW_SCALE, H / 2 - cy * FOLLOW_SCALE).scale(FOLLOW_SCALE);
-  };
-
-  // Smoothly move the camera toward `target` (exponential easing, one step per frame).
-  const animate = () => {
-    const svg = svgRef.current;
-    const t = target.current;
-    raf.current = 0;
-    if (!svg || !t || !zoomRef.current) return;
-    const c = zoomTransform(svg);
-    const a = 0.12;
-    const k = c.k + (t.k - c.k) * a, x = c.x + (t.x - c.x) * a, y = c.y + (t.y - c.y) * a;
-    select(svg).call(zoomRef.current.transform, zoomIdentity.translate(x, y).scale(k));
-    if (Math.abs(t.k - k) > 1e-3 || Math.abs(t.x - x) > 0.5 || Math.abs(t.y - y) > 0.5)
-      raf.current = requestAnimationFrame(animate);
-  };
-  const glideTo = (t: ZoomTransform) => {
-    target.current = t;
-    if (!raf.current) raf.current = requestAnimationFrame(animate);
-  };
-
-  // Pan/zoom writes the transform straight to the DOM: no React re-render per frame.
   useEffect(() => {
     const svg = svgRef.current!;
     const z = zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.02, 4])
+      .scaleExtent([0.05, 3])
       .on("zoom", (ev) => {
         gRef.current!.setAttribute("transform", ev.transform.toString());
-        svg.classList.toggle("lod-low", ev.transform.k < 0.45);
-        if (ev.sourceEvent) {
-          // The user took the camera.
-          userMoved.current = true;
-          target.current = null;
-        }
+        svg.classList.toggle("far", ev.transform.k < 0.42);
       });
     zoomRef.current = z;
     const sel = select(svg).call(z).on("dblclick.zoom", null);
-    sel.call(z.transform, fit());
-    return () => {
-      sel.on(".zoom", null);
-      cancelAnimationFrame(raf.current);
-      raf.current = 0;
-    };
+    sel.call(z.transform, fitTransform());
+    return () => void sel.on(".zoom", null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
 
-  useEffect(() => {
-    userMoved.current = false;
-  }, [cameraEpoch]);
-
-  const cameraKey = camera ? (camera.kind === "fit" ? `fit${camera.ids?.join() ?? ""}` : `f${camera.id}`) : "none";
-  useEffect(() => {
-    if (!camera || userMoved.current) return;
-    glideTo(camera.kind === "fit" ? fit(camera.ids) : follow(camera.id));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cameraKey, cameraEpoch]);
+  const zoomBy = (f: number) => zoomRef.current && select(svgRef.current!).call(zoomRef.current.scaleBy, f);
+  const refit = () => zoomRef.current && select(svgRef.current!).call(zoomRef.current.transform, fitTransform());
 
   const { x, y } = layout;
   return (
-    <svg ref={svgRef} className="tree">
-      <g ref={gRef} className={proof.size ? `has-proof ${proofOk ? "" : "proof-bad"}` : ""}>
-        <g className="edges">
-          {trace.nodes.map((n) => {
-            if (n.parent === null || !visible.has(n.id)) return null;
-            const x0 = x[n.parent] + CARD_W, y0 = y[n.parent], x1 = x[n.id] - 6, y1 = y[n.id];
-            return (
-              <g key={n.id} className={proof.has(n.id) && proof.has(n.parent) ? "edge proof" : "edge"}>
-                <path
-                  d={`M${x0},${y0} C${x0 + 40},${y0} ${x1 - 80},${y1} ${x1 - 62},${y1} L${x1},${y1}`}
-                  strokeWidth={0.5 + 3 * n.p}
-                />
-                <text x={x1 - 5} y={y1 - 4}>
-                  {n.action} {pct(n.p)}
-                </text>
-              </g>
-            );
-          })}
+    <div className="tree-wrap">
+      <svg ref={svgRef} className="tree" role="img" aria-label="Search tree">
+        <g ref={gRef} className={proof.size ? `has-proof ${proofOk ? "" : "proof-bad"}` : ""}>
+          <g className="edges">
+            {trace.nodes.map((n) => {
+              if (n.parent === null || !shown.has(n.id)) return null;
+              const x0 = x[n.parent] + CARD_W, y0 = y[n.parent], x1 = x[n.id], y1 = y[n.id];
+              const mx = (x0 + x1) / 2;
+              const onPath = proof.has(n.id) && proof.has(n.parent);
+              return (
+                <g key={n.id} className={`edge ${onPath ? "proof" : ""}`}>
+                  <path d={`M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1}`} strokeWidth={0.75 + 2.5 * n.p} />
+                  <text x={x1 - 6} y={y1 - 6}>{pct(n.p)}</text>
+                </g>
+              );
+            })}
+          </g>
+          <g className="nodes">
+            {trace.nodes.map((n) => {
+              if (!shown.has(n.id)) return null;
+              const stack = displayStack(n.stack);
+              const top = stack.at(-1);
+              const cls = ["node", n.action ? `act-${n.action}` : "act-root", expanded.has(n.id) ? "expanded" : "unexplored"];
+              if (n.id === selected) cls.push("selected");
+              if (proof.has(n.id)) cls.push("proof");
+              return (
+                <g
+                  key={n.id}
+                  className={cls.join(" ")}
+                  transform={`translate(${x[n.id]},${y[n.id] - CARD_H / 2})`}
+                  onClick={() => onSelect(n.id)}
+                >
+                  <title>{n.action ? `${n.action}: ${stack.join("   |   ")}` : "Start: empty stack"}</title>
+                  <rect className="card" width={CARD_W} height={CARD_H} rx={7} />
+                  <rect className="chip" x={4} y={4} width={CHIP_W} height={CARD_H - 8} rx={4} />
+                  <text className="chip-text" x={4 + CHIP_W / 2} y={CARD_H / 2}>{n.action ?? "start"}</text>
+                  <text className="formula" x={CHIP_W + 12} y={CARD_H / 2}>
+                    {top === undefined ? "empty stack" : truncate(top, 21)}
+                  </text>
+                  {n.stack.length > 1 && (
+                    <text className="count" x={CARD_W - 8} y={CARD_H / 2}>{n.stack.length}</text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
         </g>
-        <g className="nodes">
-          {trace.nodes.map((n) => {
-            if (!visible.has(n.id)) return null;
-            const top = n.stack.at(-1);
-            const cls = ["node", expanded.has(n.id) ? "expanded" : "frontier"];
-            if (n.id === selected) cls.push("selected");
-            if (proof.has(n.id)) cls.push("proof");
-            if (n.id === current) cls.push("current");
-            return (
-              <g
-                key={n.id}
-                className={cls.join(" ")}
-                transform={`translate(${x[n.id]},${y[n.id] - CARD_H / 2})`}
-                onClick={() => onSelect(n.id)}
-              >
-                <title>{top ? pretty(top) : "empty stack"}</title>
-                <rect className="hit" x={-6} y={0} width={CARD_W + 6} height={CARD_H} />
-                <circle className="dot" cx={0} cy={CARD_H / 2} r={4} />
-                <text className="depth" x={9} y={CARD_H / 2}>{n.stack.length}</text>
-                <text className="formula" x={21} y={CARD_H / 2}>
-                  {top === undefined ? "∅" : truncate(pretty(top), 24)}
-                </text>
-              </g>
-            );
-          })}
-        </g>
-      </g>
-    </svg>
+      </svg>
+      <div className="zoombar" role="group" aria-label="Zoom">
+        <button onClick={() => zoomBy(1.3)} aria-label="Zoom in">+</button>
+        <button onClick={() => zoomBy(1 / 1.3)} aria-label="Zoom out">−</button>
+        <button onClick={refit} aria-label="Fit tree to view" className="fit">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+        </button>
+      </div>
+    </div>
   );
 }
 

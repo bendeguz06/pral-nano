@@ -87,18 +87,19 @@ export function depthOf(trace: Trace, id: number): number {
   return d;
 }
 
-export const CARD_W = 172;
-export const CARD_H = 20;
-export const COL_W = CARD_W + 104;
-export const ROW_H = 26;
+export const CARD_W = 226;
+export const CARD_H = 28;
+export const COL_W = CARD_W + 64;
+export const ROW_H = 38;
 
 export type Layout = { x: number[]; y: number[]; width: number; height: number; minY: number };
 
 /** Left-to-right tidy tree, one column per depth. Computed once per trace. */
-export function layoutTrace(trace: Trace): Layout {
+export function layoutTrace(trace: Trace, keep?: Set<number>): Layout {
+  const nodes = keep ? trace.nodes.filter((n) => keep.has(n.id)) : trace.nodes;
   const root = stratify<TraceNode>()
     .id((n) => String(n.id))
-    .parentId((n) => (n.parent === null ? null : String(n.parent)))(trace.nodes);
+    .parentId((n) => (n.parent === null ? null : String(n.parent)))(nodes);
   tree<TraceNode>().nodeSize([ROW_H, COL_W]).separation(() => 1)(root);
   const x: number[] = new Array(trace.nodes.length);
   const y: number[] = new Array(trace.nodes.length);
@@ -137,4 +138,27 @@ export function uniformBaseline(goal: string | null, known: Record<string, numbe
 /** Display form of a rendered formula: "->" as →, "~" as ¬. Text only, no semantics. */
 export function pretty(f: string): string {
   return f.replace(/->/g, "→").replace(/~/g, "¬");
+}
+
+/** Nodes the search actually looked at: every expanded node plus the proof path. */
+export function exploredIds(trace: Trace): Set<number> {
+  const s = expandedIds(trace);
+  s.add(0);
+  for (const id of trace.proof?.node_ids ?? []) s.add(id);
+  return s;
+}
+
+/** Letter for the n-th distinct variable: A..Z, then A1, B1, ... */
+const letter = (n: number) => String.fromCharCode(65 + (n % 26)) + (n >= 26 ? Math.floor(n / 26) : "");
+
+/** Readable stack: internal x0, x7, ... become A, B, ... by first appearance across the whole
+ *  stack (shared variables stay shared), with → and ¬. */
+export function displayStack(stack: string[]): string[] {
+  const names = new Map<string, string>();
+  return stack.map((f) =>
+    pretty(f.replace(/x\d+/g, (v) => {
+      if (!names.has(v)) names.set(v, letter(names.size));
+      return names.get(v)!;
+    })),
+  );
 }
