@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior } from "d3-zoom";
-import { CARD_H, CARD_W, truncate, type Layout, type Trace } from "./trace";
+import { CARD_H, CARD_W, pct, truncate, type Layout, type Trace } from "./trace";
 
 type Props = {
   trace: Trace;
@@ -50,11 +50,15 @@ function Tree({ trace, layout, expanded, selected, onSelect }: Props) {
             if (n.parent === null) return null;
             const x0 = x[n.parent] + CARD_W, y0 = y[n.parent], x1 = x[n.id], y1 = y[n.id];
             return (
-              <path
-                key={n.id}
-                className="edge"
-                d={`M${x0},${y0} C${x0 + 40},${y0} ${x1 - 80},${y1} ${x1 - 62},${y1} L${x1},${y1}`}
-              />
+              <g key={n.id} className="edge">
+                <path
+                  d={`M${x0},${y0} C${x0 + 40},${y0} ${x1 - 80},${y1} ${x1 - 62},${y1} L${x1},${y1}`}
+                  strokeWidth={0.6 + 4.5 * n.p}
+                />
+                <text x={x1 - 5} y={y1 - 4}>
+                  {n.action} {pct(n.p)}
+                </text>
+              </g>
             );
           })}
         </g>
