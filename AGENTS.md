@@ -95,6 +95,8 @@ MP   [a->a]                                   # c=a, d=b->a
 
 `POST /api/search` with body `{"goal": "P -> P", "horizon": 7, "budget": 256}`. A parse error returns 400.
 
+Optional `"policy"`: `"auto"` (default: the checkpoint if `checkpoints/policy.pt` exists, else uniform), `"checkpoint"` (503 if there is none) or `"uniform"`. The `X-Policy` response header names the policy that ran. The frontend uses `"uniform"` to show the uniform expansion count for any goal.
+
 ```json
 {
   "status": "solved",

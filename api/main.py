@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,20 +26,25 @@ class SearchRequest(BaseModel):
     goal: str
     horizon: int = Field(7, ge=1, le=16)
     budget: int = Field(256, ge=1, le=10_000)
+    policy: Literal["auto", "checkpoint", "uniform"] = "auto"
 
 
 _policy_cache: dict[str, object] = {}
 
 
-def load_policy():
-    """Trained checkpoint if present, else the uniform policy. Returns (policy, kind)."""
-    if "policy" not in _policy_cache:
+def load_policy(choice: str = "auto"):
+    """Returns (policy, kind). auto: checkpoint if present, else uniform.
+    checkpoint: the checkpoint or FileNotFoundError. uniform: always uniform."""
+    kind = choice
+    if choice == "auto":
+        kind = "checkpoint" if CHECKPOINT.exists() else "uniform"
+    if kind == "checkpoint" and not CHECKPOINT.exists():
+        raise FileNotFoundError(f"no checkpoint at {CHECKPOINT.relative_to(CHECKPOINT.parents[1])}")
+    if kind not in _policy_cache:
         from learning import load_policy as _load
 
-        path = CHECKPOINT if CHECKPOINT.exists() else None
-        _policy_cache["policy"] = _load(str(path) if path else None)
-        _policy_cache["kind"] = "checkpoint" if path else "uniform"
-    return _policy_cache["policy"], _policy_cache["kind"]
+        _policy_cache[kind] = _load(str(CHECKPOINT) if kind == "checkpoint" else None)
+    return _policy_cache[kind], kind
 
 
 def run_search(goal, policy, horizon: int, budget: int) -> dict:
@@ -65,7 +71,7 @@ def api_search(req: SearchRequest, response: Response) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=400, detail=f"cannot parse goal: {e}")
     try:
-        policy, kind = load_policy()
+        policy, kind = load_policy(req.policy)
     except (ImportError, AttributeError, FileNotFoundError, ValueError) as e:
         raise HTTPException(status_code=503, detail=f"policy unavailable: {e}")
     trace = run_search(goal, policy, req.horizon, req.budget)
