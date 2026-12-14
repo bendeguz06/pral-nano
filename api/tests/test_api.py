@@ -127,3 +127,27 @@ def test_unknown_policy_is_rejected(fake_learning):
 def test_cors_exposes_x_policy(fake_search):
     _, hdrs, _ = call("POST", "/api/search", {"goal": "P -> P"}, headers=[(b"origin", b"http://localhost:5173")])
     assert hdrs["access-control-expose-headers"] == "X-Policy"
+
+
+def test_check_accepts_tautology():
+    status, _, body = call("POST", "/api/check", {"goal": "P -> P"})
+    assert status == 200
+    assert body["ok"] and body["tautology"] and body["canonical"] == "x0 -> x0"
+    assert body["variables"] == ["P"]
+
+
+def test_check_rejects_parse_error():
+    status, _, body = call("POST", "/api/check", {"goal": "P -> "})
+    assert status == 200
+    assert body["ok"] is False and body["wellFormed"] is False and body["error"]
+
+
+def test_check_rejects_non_tautology_with_countermodel():
+    status, _, body = call("POST", "/api/check", {"goal": "P -> Q"})
+    assert body["ok"] is False and body["wellFormed"] is True and body["tautology"] is False
+    assert body["countermodel"] == {"P": True, "Q": False}
+
+
+def test_check_handles_negation():
+    assert call("POST", "/api/check", {"goal": "(~Q -> ~P) -> (P -> Q)"})[2]["tautology"] is True
+    assert call("POST", "/api/check", {"goal": "~~P -> P"})[2]["tautology"] is True

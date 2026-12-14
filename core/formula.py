@@ -55,7 +55,7 @@ def parse(text: str) -> Formula:
         nonlocal pos
         t = peek()
         if t is None or (tok is not None and t != tok):
-            raise ValueError(f"expected {tok or 'a token'}, got {t!r}")
+            raise ValueError(f"expected {tok or 'a token'}, got {'end of formula' if t is None else repr(t)}")
         pos += 1
         return t
 
@@ -82,6 +82,8 @@ def parse(text: str) -> Formula:
         if t is not None and t.isalpha():
             eat()
             return var(letters.setdefault(t, len(letters)))
+        if t is None:
+            raise ValueError("formula ends too early")
         raise ValueError(f"unexpected token {t!r}")
 
     f = implication()

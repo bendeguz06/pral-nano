@@ -9,7 +9,8 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from core import parse, verify
+from core import parse, render, verify
+from core.formula import _tokenize, variables
 
 CHECKPOINT = Path(__file__).resolve().parents[1] / "checkpoints" / "policy.pt"
 
@@ -28,6 +29,10 @@ class SearchRequest(BaseModel):
     horizon: int = Field(7, ge=1, le=16)
     budget: int = Field(256, ge=1, le=10_000)
     policy: Literal["auto", "checkpoint", "uniform"] = "auto"
+
+
+class CheckRequest(BaseModel):
+    goal: str
 
 
 _policy_cache: dict[str, object] = {}
@@ -79,3 +84,48 @@ def api_search(req: SearchRequest, response: Response) -> dict:
     _check_proof(goal, trace)
     response.headers["X-Policy"] = kind
     return trace
+
+
+MAX_TRUTH_TABLE_VARS = 12
+
+
+def _evaluate(f, row: dict[int, bool]) -> bool:
+    if f[0] == "var":
+        return row[f[1]]
+    if f[0] == "not":
+        return not _evaluate(f[1], row)
+    return (not _evaluate(f[1], row)) or _evaluate(f[2], row)
+
+
+def _var_names(text: str) -> dict[int, str]:
+    """x<n> index -> the name the user typed, mirroring core.parse's numbering."""
+    names: dict[int, str] = {}
+    letters: dict[str, int] = {}
+    for t in _tokenize(text):
+        if t.startswith("x"):
+            names.setdefault(int(t[1:]), t)
+        elif t.isalpha():
+            names.setdefault(letters.setdefault(t, len(letters)), t)
+    return names
+
+
+@app.post("/api/check")
+def api_check(req: CheckRequest) -> dict:
+    """Is the goal well formed, and is it a tautology (the only goals a proof can exist for)?
+    Always 200; `ok` says whether the frontend should run the search."""
+    try:
+        goal = parse(req.goal)
+    except ValueError as e:
+        return {"ok": False, "wellFormed": False, "error": str(e)}
+    names = _var_names(req.goal)
+    vs = sorted(variables(goal))
+    out = {"wellFormed": True, "canonical": render(goal), "variables": [names[v] for v in vs]}
+    if len(vs) > MAX_TRUTH_TABLE_VARS:
+        return {**out, "ok": True, "tautology": None}
+    for bits in range(1 << len(vs)):
+        row = {v: bool(bits >> i & 1) for i, v in enumerate(vs)}
+        if not _evaluate(goal, row):
+            counter = {names[v]: row[v] for v in vs}
+            return {**out, "ok": False, "tautology": False, "countermodel": counter,
+                    "error": "not a tautology, so no proof exists"}
+    return {**out, "ok": True, "tautology": True}
