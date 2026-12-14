@@ -7,19 +7,19 @@ export type Fixture = { label: string; goal: string | null; policy: string; trac
 
 export const FIXTURES = {
   solved: {
-    label: "Fixture: uniform policy, P -> P, solved",
+    label: "Fixture: uniform, solved",
     goal: "P -> P",
     policy: "uniform",
     trace: validateTrace(solved),
   },
   cutoff: {
-    label: "Fixture: uniform policy, P -> P, cutoff at 256",
+    label: "Fixture: uniform, cutoff",
     goal: "P -> P",
     policy: "uniform",
     trace: validateTrace(cutoff),
   },
   hand: {
-    label: "Fixture: hand-written 4-node sample",
+    label: "Fixture: hand-written sample",
     goal: null, // fake one-step proof, not a real goal
     policy: "hand-written",
     trace: validateTrace(hand),

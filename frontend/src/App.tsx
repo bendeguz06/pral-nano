@@ -3,6 +3,7 @@ import { ApiError, searchLive } from "./api";
 import Tree from "./Tree";
 import Inspector from "./Inspector";
 import Outcome from "./Outcome";
+import { pretty } from "./trace";
 import { FIXTURES, UNIFORM_BASELINE, type SourceId } from "./sources";
 import { eventByNode, expandedIds, layoutTrace, proofHighlight, uniformBaseline, visibleIds, type Trace } from "./trace";
 
@@ -23,7 +24,7 @@ type Baseline =
   | { kind: "ok"; status: Trace["status"]; expansions: number; from: "fixture" | "live" };
 
 export default function App() {
-  const [source, setSource] = useState<SourceId>("solved");
+  const [source, setSource] = useState<SourceId>("live");
   const [live, setLive] = useState<Live>({ kind: "idle" });
   const [goalInput, setGoalInput] = useState(DEFAULT_GOAL);
   const abort = useRef<AbortController>();
@@ -60,10 +61,6 @@ export default function App() {
     return () => ctl.abort();
   }, [liveRun, liveGoal]);
 
-  useEffect(() => {
-    if (source === "live" && live.kind === "idle") runLive(DEFAULT_GOAL);
-  }, [source, live.kind, runLive]);
-
   const baseline = (goal: string | null): Baseline => {
     const n = uniformBaseline(goal, UNIFORM_BASELINE);
     if (n !== null) return { kind: "ok", status: "solved", expansions: n, from: "fixture" };
@@ -77,15 +74,9 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <span className="brand">pral-nano</span>
-        <select value={source} onChange={(e) => setSource(e.target.value as SourceId)}>
-          {Object.entries(FIXTURES).map(([id, f]) => (
-            <option key={id} value={id}>{f.label}</option>
-          ))}
-          <option value="live">Live API (localhost:8000)</option>
-        </select>
-        {source === "live" && (
+      <header className="masthead">
+        <span className="signature">pral-nano</span>
+        {source === "live" ? (
           <form
             className="goalform"
             onSubmit={(e) => {
@@ -96,107 +87,75 @@ export default function App() {
             <input
               value={goalInput}
               onChange={(e) => setGoalInput(e.target.value)}
-              placeholder="Goal, e.g. P -> (Q -> Q)"
+              placeholder="P -> (Q -> Q)"
               aria-label="Goal"
               spellCheck={false}
             />
-            <button type="submit" disabled={live.kind === "loading" || !goalInput.trim()}>
-              {live.kind === "loading" ? "Searching…" : "Search"}
+            <button type="submit" className="btn" disabled={live.kind === "loading" || !goalInput.trim()}>
+              {live.kind === "loading" ? "Running…" : "Run"}
             </button>
           </form>
-        )}
-        {loaded?.fixture && <span className="badge fixture">FIXTURE</span>}
-        {source === "live" && <span className="badge live">LIVE</span>}
-        {source === "live" && live.kind !== "idle" ? (
-          <Field label="Goal"><code>{live.goal}</code></Field>
         ) : (
-          loaded && <Field label="Goal">{loaded.goal ? <code>{loaded.goal}</code> : "none (hand-written sample)"}</Field>
+          <span className="goalform">
+            <span className="tag">fixture</span>
+            <span className="formula">{loaded?.goal ? pretty(loaded.goal) : "hand-written sample"}</span>
+          </span>
         )}
-        {loaded && (
-          <>
-            <Field label="Status">
-              <span className={`status ${loaded.trace.status}`}>{loaded.trace.status}</span>
-            </Field>
-            <Field label="Expansions">
-              {loaded.trace.events.length}
-              <BaselineText b={baseline(loaded.goal)} />
-            </Field>
-            <Field label="Policy">
-              {loaded.policy ?? (
-                <span className="warn" title="The API must list X-Policy in CORS expose_headers">
-                  unknown (X-Policy header not readable)
-                </span>
-              )}
-            </Field>
-          </>
-        )}
+        <select className="source" value={source} onChange={(e) => setSource(e.target.value as SourceId)} aria-label="Source">
+          <option value="live">Live search</option>
+          {Object.entries(FIXTURES).map(([id, f]) => (
+            <option key={id} value={id}>{f.label}</option>
+          ))}
+        </select>
       </header>
       <main className="canvas">
         {loaded ? (
-          <Viewer key={source === "live" && live.kind === "ok" ? `live-${live.run}` : source} trace={loaded.trace} />
+          <Viewer
+            key={source === "live" && live.kind === "ok" ? `live-${live.run}` : source}
+            trace={loaded.trace}
+            policy={source === "live" ? loaded.policy ?? "unknown" : null}
+            baseline={baseline(loaded.goal)}
+          />
         ) : live.kind === "error" ? (
-          <div className="empty error">
-            <h2>Live search failed</h2>
+          <div className="message error">
             <p>{live.message}</p>
-            <p className="muted">Goal: <code>{live.goal}</code>. No fixture data is shown in its place.</p>
+            <p className="muted">Goal <span className="formula">{pretty(live.goal)}</span>. Nothing else is shown in its place.</p>
           </div>
+        ) : live.kind === "loading" ? (
+          <div className="message">Searching for <span className="formula">{pretty(live.goal)}</span>…</div>
         ) : (
-          <div className="empty">
-            Searching for <code>{live.kind === "loading" ? live.goal : DEFAULT_GOAL}</code> at localhost:8000…
-          </div>
+          <div className="message muted">Enter a goal and press Run.</div>
         )}
       </main>
     </div>
   );
 }
 
-function BaselineText({ b }: { b: Baseline }) {
-  if (b.kind === "none") return null;
-  if (b.kind === "loading") return <span className="cmp">· uniform: running…</span>;
-  if (b.kind === "error") return <span className="cmp" title={b.message}>· uniform: unavailable</span>;
-  const n = b.expansions;
-  const src = b.from === "fixture" ? "fixture" : "live";
-  if (b.status === "solved")
-    return <span className="cmp" title={`uniform policy, ${src}`}>· uniform policy: <b>{n}</b></span>;
-  return (
-    <span className="cmp" title={`uniform policy, ${src}`}>
-      · uniform policy: {b.status === "cutoff" ? `no proof within ${n}` : `exhausted after ${n}, no proof`}
-    </span>
-  );
-}
+const SPEEDS = [2, 5, 10, 25, 60]; // events per second
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <span className="field">
-      <span className="label">{label}</span> {children}
-    </span>
-  );
-}
-
-const SPEEDS = [1, 2, 5, 10, 25, 60]; // events per second
-
-function Viewer({ trace }: { trace: Trace }) {
+function Viewer({ trace, policy, baseline }: { trace: Trace; policy: string | null; baseline: Baseline }) {
   const N = trace.events.length;
   const layout = useMemo(() => layoutTrace(trace), [trace]);
   const events = useMemo(() => eventByNode(trace), [trace]);
   const fullProof = useMemo(() => proofHighlight(trace), [trace]);
+  const proofIds = useMemo(() => (fullProof.size ? [...fullProof] : undefined), [fullProof]);
 
-  // Replay: null shows the whole trace; k shows the state after the first k events.
-  const [step, setStep] = useState<number | null>(null);
-  const [playing, setPlaying] = useState(false);
+  // Every new trace replays from the root. step = number of events revealed.
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(N > 0);
   const [speed, setSpeed] = useState(10);
-  const upTo = step ?? N;
-  const done = upTo === N;
-  const expanded = useMemo(() => expandedIds(trace, upTo), [trace, upTo]);
-  const visible = useMemo(() => visibleIds(trace, upTo), [trace, upTo]);
+  const [epoch, setEpoch] = useState(0);
+  const done = step === N;
+  const expanded = useMemo(() => expandedIds(trace, step), [trace, step]);
+  const visible = useMemo(() => visibleIds(trace, step), [trace, step]);
   const proof = done ? fullProof : EMPTY;
-  const current = step !== null && upTo > 0 ? trace.events[upTo - 1].expand : null;
+  const current = !done && step > 0 ? trace.events[step - 1].expand : null;
 
   useEffect(() => {
     if (!playing) return;
     const t = setInterval(() => {
       setStep((s) => {
-        const next = Math.min((s ?? 0) + 1, N);
+        const next = Math.min(s + 1, N);
         if (next === N) setPlaying(false);
         return next;
       });
@@ -204,70 +163,81 @@ function Viewer({ trace }: { trace: Trace }) {
     return () => clearInterval(t);
   }, [playing, speed, N]);
 
-  const play = () => {
-    if (step === null || step === N) setStep(0);
-    setPlaying(true);
-  };
-  const stepOnce = () => {
-    setPlaying(false);
-    setStep((s) => (s === null || s === N ? 1 : s + 1));
-  };
-  const reset = () => {
-    setPlaying(false);
-    setStep(0);
-  };
-
   const [selected, setSelected] = useState<number | null>(null);
   const onSelect = useCallback((id: number) => setSelected(id), []);
   const shown = selected !== null && visible.has(selected) ? selected : null;
 
   return (
-    <>
-      <div className="stage">
-        <Tree
-          trace={trace}
-          layout={layout}
-          expanded={expanded}
-          visible={visible}
-          current={current}
-          selected={shown}
-          proof={proof}
-          proofOk={trace.proof?.verified ?? false}
-          onSelect={onSelect}
-        />
-        {done && <Outcome trace={trace} />}
-        <div className="replay">
-          <button onClick={reset} title="Reset to the root">⏮ Reset</button>
-          {playing ? (
-            <button onClick={() => setPlaying(false)}>⏸ Pause</button>
-          ) : (
-            <button onClick={play}>▶ Play</button>
-          )}
-          <button onClick={stepOnce}>Step ▸</button>
-          <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} title="Events per second">
-            {SPEEDS.map((v) => (
-              <option key={v} value={v}>{v}/s</option>
-            ))}
-          </select>
-          <span className="counter">
-            event {upTo} / {N}
-          </span>
-          {step !== null && (
-            <button onClick={() => { setPlaying(false); setStep(null); }}>Show all</button>
+    <div className="viewer">
+      <div className="statusline">
+        <div className="narration">
+          {done ? <Outcome trace={trace} baseline={<BaselineText b={baseline} />} /> : (
+            <span className="muted">
+              Searching · expansion {step} of {N}
+            </span>
           )}
         </div>
+        <div className="replay">
+          {policy && <span className="muted policy">policy {policy}</span>}
+          {playing ? (
+            <button className="link" onClick={() => setPlaying(false)}>Pause</button>
+          ) : (
+            <button className="link" onClick={() => { if (done) setStep(0); setPlaying(true); setEpoch((e) => e + 1); }}>
+              {done ? "Replay" : "Play"}
+            </button>
+          )}
+          <button className="link" onClick={() => { setPlaying(false); setStep((s) => Math.min(s + 1, N)); }} disabled={done}>
+            Step
+          </button>
+          <button className="link" onClick={() => { setPlaying(false); setStep(N); }} disabled={done}>
+            Skip to end
+          </button>
+          <select className="speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speed">
+            {SPEEDS.map((v) => <option key={v} value={v}>{v}/s</option>)}
+          </select>
+        </div>
       </div>
-      {shown !== null && (
-        <Inspector
-          trace={trace}
-          id={shown}
-          event={expanded.has(shown) ? events.get(shown) : undefined}
-          isProofEnd={done && trace.proof?.node_ids.at(-1) === shown}
-          onClose={() => setSelected(null)}
-        />
-      )}
-    </>
+      <div className="body">
+        <div className="stage">
+          <Tree
+            trace={trace}
+            layout={layout}
+            expanded={expanded}
+            visible={visible}
+            current={current}
+            selected={shown}
+            proof={proof}
+            proofOk={trace.proof?.verified ?? false}
+            onSelect={onSelect}
+            camera={done ? { kind: "fit", ids: proofIds } : playing ? { kind: "follow", id: current ?? 0 } : null}
+            cameraEpoch={epoch}
+          />
+        </div>
+        {shown !== null && (
+          <Inspector
+            trace={trace}
+            id={shown}
+            event={expanded.has(shown) ? events.get(shown) : undefined}
+            isProofEnd={done && trace.proof?.node_ids.at(-1) === shown}
+            onClose={() => setSelected(null)}
+          />
+        )}
+      </div>
+    </div>
   );
 }
 
 const EMPTY = new Set<number>();
+
+function BaselineText({ b }: { b: Baseline }) {
+  if (b.kind === "none") return null;
+  if (b.kind === "loading") return <span className="muted">uniform policy: running…</span>;
+  if (b.kind === "error") return <span className="muted" title={b.message}>uniform policy: unavailable</span>;
+  const n = b.expansions;
+  return (
+    <span className="muted">
+      uniform policy:{" "}
+      {b.status === "solved" ? `${n} expansions` : b.status === "cutoff" ? `no proof within ${n}` : `exhausted after ${n}`}
+    </span>
+  );
+}

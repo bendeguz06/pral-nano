@@ -133,3 +133,8 @@ export function uniformBaseline(goal: string | null, known: Record<string, numbe
   for (const [g, n] of Object.entries(known)) if (normalizeGoal(g) === normalizeGoal(goal)) return n;
   return null;
 }
+
+/** Display form of a rendered formula: "->" as →, "~" as ¬. Text only, no semantics. */
+export function pretty(f: string): string {
+  return f.replace(/->/g, "→").replace(/~/g, "¬");
+}

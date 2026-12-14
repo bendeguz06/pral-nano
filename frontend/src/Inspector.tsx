@@ -1,4 +1,4 @@
-import { ACTIONS, depthOf, pct, type Trace, type TraceEvent } from "./trace";
+import { ACTIONS, depthOf, pct, pretty, type Trace, type TraceEvent } from "./trace";
 
 type Props = {
   trace: Trace;
@@ -32,7 +32,7 @@ export default function Inspector({ trace, id, event, isProofEnd, onClose }: Pro
         <ol className="stack">
           {n.stack.map((f, i) => (
             <li key={i} className={i === n.stack.length - 1 ? "top" : ""}>
-              <code>{f}</code>
+              <code>{pretty(f)}</code>
               {i === n.stack.length - 1 && <span className="tag">top</span>}
             </li>
           ))}
