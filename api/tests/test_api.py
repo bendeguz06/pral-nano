@@ -44,7 +44,7 @@ def fake_search(monkeypatch):
         seen.update(goal=goal, policy=policy, horizon=horizon, budget=budget)
         return copy.deepcopy(FIXTURE)
 
-    monkeypatch.setattr(main, "load_policy", lambda: ("POLICY", "uniform"))
+    monkeypatch.setattr(main, "load_policy", lambda choice="auto": ("POLICY", "uniform"))
     monkeypatch.setattr(main, "run_search", search)
     return seen
 
@@ -72,7 +72,7 @@ def test_parse_error_is_400(fake_search):
 
 
 def test_missing_learning_is_503(monkeypatch):
-    def broken():
+    def broken(choice="auto"):
         raise ImportError("learning.load_policy not implemented")
 
     monkeypatch.setattr(main, "load_policy", broken)
@@ -85,3 +85,40 @@ def test_cors_allows_frontend():
         (b"origin", b"http://localhost:5173"), (b"access-control-request-method", b"POST")])
     assert status == 200
     assert hdrs["access-control-allow-origin"] == "http://localhost:5173"
+
+
+@pytest.fixture
+def fake_learning(monkeypatch, tmp_path):
+    """Real load_policy routing with a stub learning module and a temp checkpoint path."""
+    import sys
+    import types
+
+    loaded = []
+    stub = types.ModuleType("learning")
+    stub.load_policy = lambda path: loaded.append(path) or f"policy:{path}"
+    monkeypatch.setitem(sys.modules, "learning", stub)
+    monkeypatch.setattr(main, "CHECKPOINT", tmp_path / "checkpoints" / "policy.pt")
+    monkeypatch.setattr(main, "_policy_cache", {})
+    monkeypatch.setattr(main, "run_search", lambda goal, policy, horizon, budget: copy.deepcopy(FIXTURE))
+    return loaded
+
+
+def test_policy_choice_without_checkpoint(fake_learning):
+    assert call("POST", "/api/search", {"goal": "P -> P"})[1]["x-policy"] == "uniform"
+    assert call("POST", "/api/search", {"goal": "P -> P", "policy": "uniform"})[1]["x-policy"] == "uniform"
+    status, _, body = call("POST", "/api/search", {"goal": "P -> P", "policy": "checkpoint"})
+    assert status == 503 and "checkpoint" in body["detail"]
+    assert fake_learning == [None]  # uniform loaded once, then cached
+
+
+def test_policy_choice_with_checkpoint(fake_learning):
+    main.CHECKPOINT.parent.mkdir()
+    main.CHECKPOINT.write_bytes(b"")
+    assert call("POST", "/api/search", {"goal": "P -> P"})[1]["x-policy"] == "checkpoint"
+    assert call("POST", "/api/search", {"goal": "P -> P", "policy": "uniform"})[1]["x-policy"] == "uniform"
+    assert call("POST", "/api/search", {"goal": "P -> P", "policy": "checkpoint"})[1]["x-policy"] == "checkpoint"
+    assert fake_learning == [str(main.CHECKPOINT), None]
+
+
+def test_unknown_policy_is_rejected(fake_learning):
+    assert call("POST", "/api/search", {"goal": "P -> P", "policy": "best"})[0] == 422

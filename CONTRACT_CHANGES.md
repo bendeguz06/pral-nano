@@ -7,3 +7,12 @@ AGENTS.md stays the contract. Status names, `step` returning `None`, `~` negatio
 1. **Shared variable renaming in the model input.** New `core.observe(stack, goal)`. Encoding each stack formula with its own `rpn` made distinct states identical, e.g. `[x0 -> x0, x0 -> x1]` (MP illegal) and `[x0 -> x0, x2 -> x1]` (MP legal) both became `V0 V0 -> SEP V0 V1 ->`. Learning must build inputs with `observe`.
 2. **Precise search and training rules.** Tie-break by node id, check `solved` on pop, budget = expansions, terminal nodes cost nothing, no node merging; rollouts keep going past the first singleton, store original masks, keep `G` across rounds.
 3. **Checkpoint metadata.** Config, vocabulary, action order, horizon, seed and metrics saved with the weights; incompatible checkpoints raise `ValueError` (API: 503).
+
+## 2026-12-14: optional `policy` field on `POST /api/search` (proposed; merging the `api/policy-choice` branch accepts it)
+
+Goal 1 shows the trained policy's expansion count next to the uniform policy's. Once `checkpoints/policy.pt` exists, the API always used it, so the uniform count could only come from a fixture, and only for `P -> P`.
+
+- Request: optional `"policy": "auto" | "checkpoint" | "uniform"`, default `"auto"` (unchanged behaviour). An unknown value returns 422.
+- `"checkpoint"` with no checkpoint file returns 503. `"uniform"` always uses `load_policy(None)`.
+- Response body unchanged. The `X-Policy` header names the policy that ran.
+- Learning: no change. Frontend: send two requests (default and `"uniform"`) to compare on any goal.
