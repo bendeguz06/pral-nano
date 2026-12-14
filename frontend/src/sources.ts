@@ -28,8 +28,3 @@ export const FIXTURES = {
 
 export type FixtureId = keyof typeof FIXTURES;
 export type SourceId = FixtureId | "live";
-
-/** Uniform-policy expansion counts for goals we have a real uniform trace for. */
-export const UNIFORM_BASELINE: Record<string, number> = {
-  "P -> P": FIXTURES.solved.trace.events.length,
-};

@@ -63,9 +63,9 @@ export function eventByNode(trace: Trace): Map<number, TraceEvent> {
   return new Map(trace.events.map((e) => [e.expand, e]));
 }
 
-/** Nodes to highlight as the proof path: proof.node_ids when solved, otherwise nothing. */
+/** Only highlight a path that passed independent replay. */
 export function proofHighlight(trace: Trace): Set<number> {
-  return trace.status === "solved" && trace.proof ? new Set(trace.proof.node_ids) : new Set();
+  return trace.status === "solved" && trace.proof?.verified ? new Set(trace.proof.node_ids) : new Set();
 }
 
 /** Problems where an event's children do not match its non-zero probs in ACTIONS order. */
@@ -87,20 +87,21 @@ export function depthOf(trace: Trace, id: number): number {
   return d;
 }
 
-export const CARD_W = 226;
-export const CARD_H = 28;
-export const COL_W = CARD_W + 64;
-export const ROW_H = 38;
+export const CARD_W = 52;
+export const CARD_H = 24;
+export const COL_W = CARD_W + 84;
+export const ROW_H = 32;
 
-export type Layout = { x: number[]; y: number[]; width: number; height: number; minY: number };
+export type Layout = { x: number[]; y: number[]; width: number; height: number; minY: number; narrow: boolean };
 
 /** Left-to-right tidy tree, one column per depth. Computed once per trace. */
-export function layoutTrace(trace: Trace, keep?: Set<number>): Layout {
+export function layoutTrace(trace: Trace, keep?: Set<number>, narrow = false): Layout {
   const nodes = keep ? trace.nodes.filter((n) => keep.has(n.id)) : trace.nodes;
   const root = stratify<TraceNode>()
     .id((n) => String(n.id))
     .parentId((n) => (n.parent === null ? null : String(n.parent)))(nodes);
-  tree<TraceNode>().nodeSize([ROW_H, COL_W]).separation(() => 1)(root);
+  // On portrait screens each probability sits above its node, freeing horizontal space.
+  tree<TraceNode>().nodeSize(narrow ? [48, 72] : [ROW_H, COL_W]).separation(() => 1)(root);
   const x: number[] = new Array(trace.nodes.length);
   const y: number[] = new Array(trace.nodes.length);
   let minY = Infinity;
@@ -114,7 +115,8 @@ export function layoutTrace(trace: Trace, keep?: Set<number>): Layout {
     maxY = Math.max(maxY, y[id]);
     maxX = Math.max(maxX, x[id]);
   });
-  return { x, y, minY, width: maxX + CARD_W, height: maxY - minY + CARD_H };
+  if (narrow) minY -= 16;
+  return { x, y, minY, narrow, width: maxX + CARD_W, height: maxY - minY + CARD_H };
 }
 
 export function pct(p: number): string {

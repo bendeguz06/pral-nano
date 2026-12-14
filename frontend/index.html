@@ -1,13 +1,96 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>pral-nano</title>
-    <meta name="description" content="A tiny Transformer searches for proofs in propositional logic." />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#fcfbfc" />
+  <title>pral-nano · Bendeguz</title>
+  <meta name="description" content="A small Transformer that learns to find proofs." />
+  <link rel="preload" as="font" href="/fonts/raleway.ttf" type="font/ttf" crossorigin />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body class="pral-nano-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead frame">
+    <nav aria-label="Main navigation">
+      <a target="_blank" rel="noopener" href="https://bendeguz06.github.io/">Home</a>
+      <a target="_blank" rel="noopener" href="https://bendeguz06.github.io/#projects">Projects</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <a target="_blank" rel="noopener" class="repo-link" href="https://github.com/bendeguz06/pral-nano">GitHub</a>
+  </header>
+  <main class="frame" id="main">
+<article class="pral-nano">
+  <header>
+    <h1>pral-nano</h1>
+    <p>A small Transformer that learns to find proofs.</p>
+  </header>
+
+  <div id="root"></div>
+
+  <section aria-labelledby="parameters">
+    <h2 id="parameters">Default parameters</h2>
+    <dl class="parameters">
+      <div><dt>Trainable parameters</dt><dd>90,436</dd></div>
+      <div><dt>Encoder layers</dt><dd>2</dd></div>
+      <div><dt>Attention heads per layer</dt><dd>4</dd></div>
+      <div><dt>Model width</dt><dd>64</dd></div>
+      <div><dt>Feedforward width</dt><dd>128</dd></div>
+      <div><dt>Proof length limit</dt><dd>7 steps</dd></div>
+      <div><dt>Search budget</dt><dd>256 expansions</dd></div>
+    </dl>
+    <details class="parameter-details">
+      <summary>Training defaults</summary>
+      <dl class="parameters">
+        <div><dt>Initial random attempts</dt><dd>512</dd></div>
+        <div><dt>Model-guided rounds</dt><dd>10</dd></div>
+        <div><dt>Attempts per round</dt><dd>512</dd></div>
+        <div><dt>Epochs per round</dt><dd>1</dd></div>
+        <div><dt>Batch size</dt><dd>64</dd></div>
+        <div><dt>Optimizer</dt><dd>Adam</dd></div>
+        <div><dt>Learning rate</dt><dd>0.001</dd></div>
+        <div><dt>Random seed</dt><dd>0</dd></div>
+      </dl>
+    </details>
+  </section>
+
+  <section aria-labelledby="axioms">
+    <h2 id="axioms">Hilbert axioms</h2>
+    <dl class="axioms">
+      <div>
+        <dt>Ax1</dt>
+        <dd><math><mi>A</mi><mo>→</mo><mrow><mo lspace="0" rspace="0">(</mo><mi>B</mi><mo>→</mo><mi>A</mi><mo lspace="0" rspace="0">)</mo></mrow></math></dd>
+      </div>
+      <div>
+        <dt>Ax2</dt>
+        <dd>
+          <math><mrow><mo lspace="0" rspace="0">(</mo><mi>A</mi><mo>→</mo><mrow><mo lspace="0" rspace="0">(</mo><mi>B</mi><mo>→</mo><mi>C</mi><mo lspace="0" rspace="0">)</mo></mrow><mo lspace="0" rspace="0">)</mo></mrow><mo>→</mo></math>
+          <math><mrow><mo lspace="0" rspace="0">(</mo><mrow><mo lspace="0" rspace="0">(</mo><mi>A</mi><mo>→</mo><mi>B</mi><mo lspace="0" rspace="0">)</mo></mrow><mo>→</mo><mrow><mo lspace="0" rspace="0">(</mo><mi>A</mi><mo>→</mo><mi>C</mi><mo lspace="0" rspace="0">)</mo></mrow><mo lspace="0" rspace="0">)</mo></mrow></math>
+        </dd>
+      </div>
+      <div>
+        <dt>Ax3</dt>
+        <dd><math><mrow><mo lspace="0" rspace="0">(</mo><mo>¬</mo><mi>A</mi><mo>→</mo><mo>¬</mo><mi>B</mi><mo lspace="0" rspace="0">)</mo></mrow><mo>→</mo><mrow><mo lspace="0" rspace="0">(</mo><mi>B</mi><mo>→</mo><mi>A</mi><mo lspace="0" rspace="0">)</mo></mrow></math></dd>
+      </div>
+    </dl>
+    <h3>Inference rule</h3>
+    <p class="rule"><abbr title="modus ponens">MP</abbr> (modus ponens)</p>
+    <p class="rule-math"><math displaystyle="true"><mfrac><mrow><mi>A</mi><mspace width="2em"/><mi>A</mi><mo>→</mo><mi>B</mi></mrow><mi>B</mi></mfrac></math></p>
+  </section>
+</article>
+  </main>
+  <footer class="frame footer" id="contact">
+    <h2>Contact</h2>
+    <div class="contacts">
+      <a target="_blank" rel="noopener" href="mailto:borbely06@protonmail.com">borbely06@protonmail.com</a>
+      <a target="_blank" rel="noopener" href="https://github.com/bendeguz06">GitHub</a>
+      <a target="_blank" rel="noopener" href="https://www.linkedin.com/in/bendeguz-borbely-ipkovich-4996bb3b3/">LinkedIn</a>
+      <a target="_blank" rel="noopener" href="https://www.youtube.com/@bendeguzzz0">YouTube</a>
+      <a target="_blank" rel="noopener" href="https://www.instagram.com/bendeguzzz0/">Instagram</a>
+      <a target="_blank" rel="noopener" href="https://www.reddit.com/user/Bendeguz06/">Reddit</a>
+      <a target="_blank" rel="noopener" href="https://x.com/bendeguzzz0">X</a>
+    </div>
+  </footer>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
 </html>

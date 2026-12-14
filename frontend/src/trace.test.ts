@@ -3,6 +3,8 @@ import hand from "../../fixtures/search_response.json";
 import cutoff from "../../fixtures/uniform_cutoff_p_implies_p.json";
 import solved from "../../fixtures/uniform_solved_p_implies_p.json";
 import {
+  CARD_H,
+  CARD_W,
   classify,
   eventChildMismatches,
   expandedIds,
@@ -55,6 +57,12 @@ describe("proof highlight", () => {
     expect(h.size).toBe(8);
   });
 
+  it("does not highlight a rejected proof", () => {
+    const t = structuredClone(fixtures.solved);
+    t.proof!.verified = false;
+    expect(proofHighlight(t).size).toBe(0);
+  });
+
   it("is empty on the cutoff fixture", () => {
     expect(proofHighlight(fixtures.cutoff).size).toBe(0);
   });
@@ -73,6 +81,26 @@ describe("events", () => {
 });
 
 describe("layout", () => {
+  it("reserves space for probabilities above nodes in portrait mode", () => {
+    const t = fixtures.solved;
+    const keep = exploredIds(t);
+    const portrait = layoutTrace(t, keep, true);
+    expect(portrait.width).toBeLessThan(layoutTrace(t, keep).width);
+    const columns = new Map<number, number[]>();
+    for (const id of keep) {
+      const x = portrait.x[id];
+      const parent = t.nodes[id].parent;
+      if (parent !== null) expect(x - portrait.x[parent]).toBeGreaterThan(CARD_W);
+      const rows = columns.get(x) ?? [];
+      rows.push(portrait.y[id]);
+      columns.set(x, rows);
+    }
+    for (const rows of columns.values()) {
+      rows.sort((a, b) => a - b);
+      for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1]).toBeGreaterThanOrEqual(CARD_H + 16);
+    }
+  });
+
   it("one column per depth, no two nodes on the same spot", () => {
     const t = fixtures.solved;
     const l = layoutTrace(t);

@@ -9,6 +9,7 @@ export type SettingsValue = {
   budget: number;
   compare: boolean;
   showUnexplored: boolean;
+  speed: number;
 };
 
 export const DEFAULT_SETTINGS: SettingsValue = {
@@ -18,25 +19,26 @@ export const DEFAULT_SETTINGS: SettingsValue = {
   budget: 256,
   compare: true,
   showUnexplored: false,
+  speed: 12,
 };
 
 type Props = { value: SettingsValue; onChange: (v: SettingsValue) => void; onClose: () => void; lastPolicy: string | null };
 
 export default function Settings({ value, onChange, onClose, lastPolicy }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
   const set = <K extends keyof SettingsValue>(k: K, v: SettingsValue[K]) => onChange({ ...value, [k]: v });
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    ref.current?.querySelector<HTMLElement>("select, input")?.focus();
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
 
   const live = value.source === "live";
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={ref}>
+    <dialog ref={ref} className="scrim" aria-labelledby="settings-title" onCancel={onClose}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog">
         <header>
           <h2 id="settings-title">Settings</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close settings">×</button>
@@ -79,8 +81,18 @@ export default function Settings({ value, onChange, onClose, lastPolicy }: Props
             <span className="name">Search budget</span>
             <span className="desc">Most expansions before giving up.</span>
           </span>
-          <input type="number" min={1} max={10000} step={32} value={value.budget} disabled={!live}
+          <input type="number" min={1} max={10000} step={1} value={value.budget} disabled={!live}
             onChange={(e) => set("budget", clamp(+e.target.value, 1, 10000))} />
+        </label>
+
+        <label className="row">
+          <span>
+            <span className="name">Playback speed</span>
+            <span className="desc">Expansions shown per second.</span>
+          </span>
+          <select value={value.speed} onChange={(e) => set("speed", +e.target.value)}>
+            {[3, 6, 12, 25, 60].map((v) => <option key={v} value={v}>{v} / s</option>)}
+          </select>
         </label>
 
         <label className="row toggle">
@@ -104,7 +116,7 @@ export default function Settings({ value, onChange, onClose, lastPolicy }: Props
           <button className="text-btn" onClick={() => onChange(DEFAULT_SETTINGS)}>Reset</button>
         </footer>
       </div>
-    </div>
+    </dialog>
   );
 }
 

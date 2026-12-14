@@ -5,15 +5,16 @@ type Props = {
   trace: Trace;
   id: number;
   event: TraceEvent | undefined; // undefined: never expanded
+  done: boolean;
   onClose: () => void;
 };
 
 /** Floating card for one node: the move that led here, the stack, and what the model suggested next. */
-export default function Inspector({ trace, id, event, onClose }: Props) {
+export default function Inspector({ trace, id, event, done, onClose }: Props) {
   const n = trace.nodes[id];
   const stack = displayStack(n.stack);
   const info = n.action ? ACTION_INFO[n.action] : null;
-  const onProof = trace.proof?.node_ids.includes(id) ?? false;
+  const onProof = done && trace.proof?.verified && trace.proof.node_ids.includes(id);
   const nextOnProof = onProof ? trace.nodes[trace.proof!.node_ids[trace.proof!.node_ids.indexOf(id) + 1]]?.action : undefined;
 
   return (
@@ -31,7 +32,7 @@ export default function Inspector({ trace, id, event, onClose }: Props) {
 
       <p className="lead">
         {info ? info.what : "The prover starts with an empty stack. Every proof is built from here."}
-        {n.action && <> The model gave this move <strong>{pct(n.p)}</strong>.</>}
+        {n.action && <> This move had a <strong>{pct(n.p)}</strong> probability.</>}
       </p>
 
       <h3>Stack <span className="hint">top first</span></h3>
@@ -48,7 +49,7 @@ export default function Inspector({ trace, id, event, onClose }: Props) {
         </ol>
       )}
 
-      <h3>What the model suggested next</h3>
+      <h3>Next actions</h3>
       {event ? (
         <ul className="probs">
           {ACTIONS.map((a, k) => (
@@ -60,7 +61,7 @@ export default function Inspector({ trace, id, event, onClose }: Props) {
                   <span className="num">{pct(event.probs[k])}</span>
                 </>
               ) : (
-                <span className="na">not allowed here</span>
+                <span className="na">0% · unavailable</span>
               )}
               {nextOnProof === a && <span className="pill good">taken</span>}
             </li>
@@ -68,7 +69,7 @@ export default function Inspector({ trace, id, event, onClose }: Props) {
         </ul>
       ) : (
         <p className="muted small">
-          {trace.proof?.node_ids.at(-1) === id
+          {!done ? "Not expanded yet." : trace.proof?.node_ids.at(-1) === id
             ? "This stack is the goal, so the search stopped here."
             : "The search never got to this one."}
         </p>
