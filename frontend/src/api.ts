@@ -1,6 +1,11 @@
 import { validateTrace, type Trace } from "./trace";
+import { browserCheck, browserSearch, EngineError } from "./engine";
 
-export const API_URL = "http://localhost:8000/api/search";
+/** VITE_ENGINE=browser: search and goal checks run in the page; no server needed. */
+export const IN_BROWSER = import.meta.env.VITE_ENGINE === "browser";
+
+const API_BASE = "http://localhost:8000/api";
+export const API_URL = API_BASE + "/search";
 
 export type LiveResult = { trace: Trace; policy: string | null };
 
@@ -19,7 +24,20 @@ function detailText(detail: unknown): string {
 /** POST /api/search. Throws ApiError on any failure; never substitutes other data. */
 export type PolicyChoice = "auto" | "checkpoint" | "uniform";
 
-export async function searchLive(
+// Select the implementation at build time so the static site contains no local API client.
+export const searchLive: typeof searchApi = IN_BROWSER
+  ? async (goal, horizon = 7, budget = 256, signal, policy) => {
+      try {
+        const r = await browserSearch(goal, horizon, budget, policy, signal);
+        return { trace: validateTrace(r.trace), policy: r.policy };
+      } catch (e) {
+        if (e instanceof EngineError) throw new ApiError(e.status, e.message);
+        throw e;
+      }
+    }
+  : searchApi;
+
+async function searchApi(
   goal: string,
   horizon = 7,
   budget = 256,
@@ -64,7 +82,7 @@ export async function searchLive(
   }
 }
 
-export const CHECK_URL = API_URL.replace(/\/search$/, "/check");
+export const CHECK_URL = API_BASE + "/check";
 
 export type Check = {
   ok: boolean;
@@ -81,8 +99,12 @@ export function toAscii(goal: string): string {
   return goal.replace(/→/g, "->").replace(/¬/g, "~").trim();
 }
 
-/** POST /api/check: does the goal parse in Python, and is it a tautology? */
-export async function checkGoal(goal: string, signal?: AbortSignal): Promise<Check> {
+/** Check the syntax and truth table before running search. */
+export const checkGoal: typeof checkApi = IN_BROWSER
+  ? async (goal) => browserCheck(toAscii(goal))
+  : checkApi;
+
+async function checkApi(goal: string, signal?: AbortSignal): Promise<Check> {
   let res: Response;
   try {
     res = await fetch(CHECK_URL, {
