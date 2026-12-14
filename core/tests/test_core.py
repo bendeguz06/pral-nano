@@ -100,3 +100,21 @@ def test_mask_and_sibling_branches_leave_parent_unchanged():
     # re-expanding in reverse order gives identical children, including next_var
     assert {a: step(parent, a) for a in reversed(ACTIONS)} == siblings
     assert siblings["Ax1"][1] == 6 and siblings["Ax2"][1] == 7 and siblings["MP"][1] == 4
+
+
+def test_observe_keeps_variable_sharing_across_the_stack():
+    from core import observe
+
+    shared = (parse("x0 -> x0"), parse("x0 -> x1"))  # MP illegal (occurs check)
+    apart = (parse("x0 -> x0"), parse("x2 -> x1"))  # MP legal
+    assert step((shared, 2), "MP") is None and step((apart, 3), "MP") is not None
+    goal = parse("P -> P")
+    assert observe(shared, goal) == ["V0", "V0", "->", "SEP", "V0", "V1", "->", "SEP", "GOAL", "V0", "V0", "->"]
+    assert observe(apart, goal) == ["V0", "V0", "->", "SEP", "V1", "V2", "->", "SEP", "GOAL", "V0", "V0", "->"]
+
+
+def test_observe_goal_has_its_own_map_and_empty_stack():
+    from core import observe
+
+    assert observe((), parse("x9 -> x4")) == ["GOAL", "V0", "V1", "->"]
+    assert observe((parse("x4"),), parse("x4 -> x4")) == ["V0", "SEP", "GOAL", "V0", "V0", "->"]

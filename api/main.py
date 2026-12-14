@@ -66,7 +66,7 @@ def api_search(req: SearchRequest, response: Response) -> dict:
         raise HTTPException(status_code=400, detail=f"cannot parse goal: {e}")
     try:
         policy, kind = load_policy()
-    except (ImportError, AttributeError, FileNotFoundError) as e:
+    except (ImportError, AttributeError, FileNotFoundError, ValueError) as e:
         raise HTTPException(status_code=503, detail=f"policy unavailable: {e}")
     trace = run_search(goal, policy, req.horizon, req.budget)
     _check_proof(goal, trace)

@@ -104,23 +104,36 @@ def render(f: Formula) -> str:
     return f"{left} -> {render(f[2])}"
 
 
+def _rpn_into(f: Formula, names: dict[int, int], out: list[str]) -> None:
+    if f[0] == "var":
+        out.append(f"V{names.setdefault(f[1], len(names))}")
+    elif f[0] == "not":
+        _rpn_into(f[1], names, out)
+        out.append("~")
+    else:
+        _rpn_into(f[1], names, out)
+        _rpn_into(f[2], names, out)
+        out.append("->")
+
+
 def rpn(f: Formula) -> list[str]:
     """Postfix tokens; variables renumbered V0, V1, ... by first occurrence."""
+    out: list[str] = []
+    _rpn_into(f, {}, out)
+    return out
+
+
+def observe(stack: tuple[Formula, ...], goal: Formula) -> list[str]:
+    """Model input: stack formulas bottom to top, each followed by SEP, then GOAL
+    and the goal. One renaming map spans the whole stack, so variables shared
+    between stack items stay shared; the goal gets its own map."""
     names: dict[int, int] = {}
     out: list[str] = []
-
-    def walk(g):
-        if g[0] == "var":
-            out.append(f"V{names.setdefault(g[1], len(names))}")
-        elif g[0] == "not":
-            walk(g[1])
-            out.append("~")
-        else:
-            walk(g[1])
-            walk(g[2])
-            out.append("->")
-
-    walk(f)
+    for f in stack:
+        _rpn_into(f, names, out)
+        out.append("SEP")
+    out.append("GOAL")
+    _rpn_into(goal, {}, out)
     return out
 
 
