@@ -20,3 +20,11 @@ Goal 1 shows the trained policy's expansion count next to the uniform policy's. 
 ## 2026-12-14: expose `X-Policy` through CORS (proposed by frontend)
 
 The browser cannot read `X-Policy` from a cross-origin response unless the server lists it in `Access-Control-Expose-Headers`. With the current `CORSMiddleware`, `response.headers.get("X-Policy")` returns `null` on `http://localhost:5173`, so the viewer shows "Policy: unknown". Fix (api/, one line): `CORSMiddleware(..., expose_headers=["X-Policy"])`. No change to the body or other roles.
+
+## 2026-12-14: remaining-steps token in the model input (proposed by learning)
+
+Learning step 3 says input = `core.observe(stack, goal)`. The policy then cannot tell "one step left" from "six left" except through the mask, which only says what is legal, not what is wise.
+
+- Learning feeds `["CLS", *core.observe(stack, goal), f"R{remaining}"]`. `remaining` is the rollout's original steps left (training) or `horizon - depth` (search). `core.observe` is unchanged.
+- Vocabulary: `PAD CLS SEP GOAL -> ~ V0..V63 R0..R31`, max 256 tokens. Oversize input raises `ValueError`; nothing is truncated.
+- Core, API, frontend: no change.
