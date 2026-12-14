@@ -13,7 +13,7 @@ type Live =
   | { kind: "error"; goal: string; message: string }
   | { kind: "ok"; goal: string; trace: Trace; policy: string | null; run: number };
 
-const LIVE_GOAL = "P -> P";
+const DEFAULT_GOAL = "P -> P";
 
 /** Uniform-policy result for the same goal: from a real fixture, a live uniform run, or nothing. */
 type Baseline =
@@ -25,6 +25,7 @@ type Baseline =
 export default function App() {
   const [source, setSource] = useState<SourceId>("solved");
   const [live, setLive] = useState<Live>({ kind: "idle" });
+  const [goalInput, setGoalInput] = useState(DEFAULT_GOAL);
   const abort = useRef<AbortController>();
   const runs = useRef(0);
 
@@ -60,7 +61,7 @@ export default function App() {
   }, [liveRun, liveGoal]);
 
   useEffect(() => {
-    if (source === "live" && live.kind === "idle") runLive(LIVE_GOAL);
+    if (source === "live" && live.kind === "idle") runLive(DEFAULT_GOAL);
   }, [source, live.kind, runLive]);
 
   const baseline = (goal: string | null): Baseline => {
@@ -85,9 +86,24 @@ export default function App() {
           <option value="live">Live API (localhost:8000)</option>
         </select>
         {source === "live" && (
-          <button onClick={() => runLive(LIVE_GOAL)} disabled={live.kind === "loading"}>
-            {live.kind === "loading" ? "Searching…" : "Run search"}
-          </button>
+          <form
+            className="goalform"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (goalInput.trim()) runLive(goalInput.trim());
+            }}
+          >
+            <input
+              value={goalInput}
+              onChange={(e) => setGoalInput(e.target.value)}
+              placeholder="Goal, e.g. P -> (Q -> Q)"
+              aria-label="Goal"
+              spellCheck={false}
+            />
+            <button type="submit" disabled={live.kind === "loading" || !goalInput.trim()}>
+              {live.kind === "loading" ? "Searching…" : "Search"}
+            </button>
+          </form>
         )}
         {loaded?.fixture && <span className="badge fixture">FIXTURE</span>}
         {source === "live" && <span className="badge live">LIVE</span>}
@@ -125,7 +141,9 @@ export default function App() {
             <p className="muted">Goal: <code>{live.goal}</code>. No fixture data is shown in its place.</p>
           </div>
         ) : (
-          <div className="empty">Searching for <code>{LIVE_GOAL}</code> at localhost:8000…</div>
+          <div className="empty">
+            Searching for <code>{live.kind === "loading" ? live.goal : DEFAULT_GOAL}</code> at localhost:8000…
+          </div>
         )}
       </main>
     </div>

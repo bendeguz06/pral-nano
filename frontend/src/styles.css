@@ -139,3 +139,5 @@ body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans
 }
 .replay button:hover { border-color: var(--accent); }
 .counter { font: 12px var(--mono); color: var(--muted); min-width: 110px; text-align: center; }
+.goalform { display: flex; gap: 6px; }
+.goalform input { font-family: var(--mono); width: 220px; }
