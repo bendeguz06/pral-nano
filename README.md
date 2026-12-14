@@ -60,7 +60,3 @@ Python 3.11.
 4. `frontend/`: the viewer.
 
 [AGENTS.md](AGENTS.md) is the contract between the parts. [CONTRACT_CHANGES.md](CONTRACT_CHANGES.md) records changes to it. [SPEC.md](SPEC.md) is background reading.
-
-## Contact
-
-[bendeguz06.github.io](https://bendeguz06.github.io) · [GitHub](https://github.com/bendeguz06)
