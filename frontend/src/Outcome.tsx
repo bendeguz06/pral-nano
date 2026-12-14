@@ -1,3 +1,4 @@
+import { IN_BROWSER } from "./api";
 import { ACTION_INFO } from "./actions";
 import { displayStack, type Trace } from "./trace";
 
@@ -25,7 +26,7 @@ export default function Outcome({ trace, policy, baseline, onSelect, selected }:
       ) : (
         <p className="verdict bad"><span className="dot" />Nothing left to try, no proof</p>
       )}
-      {proof?.verified && <p className="muted small">Replayed from an empty stack by the Python checker.</p>}
+      {proof?.verified && <p className="muted small">Replayed from an empty stack by {IN_BROWSER ? "the in-browser checker (a TypeScript port of the Python one)" : "the Python checker"}.</p>}
 
       <div className="stats">
         <div>

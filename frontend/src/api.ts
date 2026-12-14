@@ -1,4 +1,8 @@
 import { validateTrace, type Trace } from "./trace";
+import { browserCheck, browserSearch, EngineError } from "./engine";
+
+/** VITE_ENGINE=browser: search and goal checks run in the page; no server needed. */
+export const IN_BROWSER = import.meta.env.VITE_ENGINE === "browser";
 
 export const API_URL = "http://localhost:8000/api/search";
 
@@ -26,6 +30,15 @@ export async function searchLive(
   signal?: AbortSignal,
   policy?: PolicyChoice,
 ): Promise<LiveResult> {
+  if (IN_BROWSER) {
+    try {
+      const r = await browserSearch(goal, horizon, budget, policy, signal);
+      return { trace: validateTrace(r.trace), policy: r.policy };
+    } catch (e) {
+      if (e instanceof EngineError) throw new ApiError(e.status, (e.status === 400 ? "Goal does not parse: " : "") + e.message);
+      throw e;
+    }
+  }
   let res: Response;
   try {
     res = await fetch(API_URL, {
@@ -83,6 +96,7 @@ export function toAscii(goal: string): string {
 
 /** POST /api/check: does the goal parse in Python, and is it a tautology? */
 export async function checkGoal(goal: string, signal?: AbortSignal): Promise<Check> {
+  if (IN_BROWSER) return browserCheck(toAscii(goal)) as Check;
   let res: Response;
   try {
     res = await fetch(CHECK_URL, {
