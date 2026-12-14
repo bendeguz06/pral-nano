@@ -79,7 +79,3 @@ The API loads `checkpoints/policy.pt` if it exists and the uniform policy otherw
     curl -X POST localhost:8000/api/search -H 'content-type: application/json' -d '{"goal": "P -> P", "horizon": 7, "budget": 256}'
 
 The response contains every node, every expansion with its four action probabilities, and the proof if one was found. Its format is in [AGENTS.md](AGENTS.md) and [fixtures/search_response.json](fixtures/search_response.json).
-
-## Contact
-
-[bendeguz06.github.io](https://bendeguz06.github.io) · [GitHub](https://github.com/bendeguz06)
