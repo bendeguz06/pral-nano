@@ -122,3 +122,8 @@ def test_policy_choice_with_checkpoint(fake_learning):
 
 def test_unknown_policy_is_rejected(fake_learning):
     assert call("POST", "/api/search", {"goal": "P -> P", "policy": "best"})[0] == 422
+
+
+def test_cors_exposes_x_policy(fake_search):
+    _, hdrs, _ = call("POST", "/api/search", {"goal": "P -> P"}, headers=[(b"origin", b"http://localhost:5173")])
+    assert hdrs["access-control-expose-headers"] == "X-Policy"
