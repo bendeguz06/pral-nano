@@ -1,22 +1,34 @@
-# pral
+# pral-nano
 
-pral is an independent implementation, written from scratch, of the self-supervised theorem discovery method described by Ota, Osa and Harada in [arXiv:2606.28747](https://arxiv.org/abs/2606.28747). It is not affiliated with the authors.
+The demo goal is to prove `P -> P` and show which actions a tiny Transformer considered at each step. The policy learns from its own attempts using a method adapted from [Ota, Osa and Harada](https://arxiv.org/abs/2606.28747).
 
-## Scope
+This branch contains the project scaffold. [AGENTS.md](AGENTS.md) defines the interfaces, roles and demo milestones.
 
-For now pral works only with propositional logic in a Hilbert-style axiomatic system: three axiom schemas and modus ponens. The aim is to reproduce what the paper reports. An agent starts with no training data and learns a goal-conditioned policy from its own proof search. After each generation, some of the theorems it has proved are added to a library and become actions it can use directly.
+## Set up
 
-## Components
+Use Python 3.11 and Node 20. From the repository root, run
 
-- A symbolic proof environment covering formulas, unification, the axioms and modus ponens.
-- A Transformer policy that chooses the next proof step from the current stack and a target formula.
-- A training loop that turns every theorem the agent happens to reach into a training example for that theorem as a goal.
-- A proof checker that replays each proof independently of the policy, expanding library lemmas back into axioms.
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+pytest -q
+```
 
-## Status
+## Work in parallel
 
-No code has been written yet. The design is in [docs/implementation.md](docs/implementation.md), which summarizes the paper's results, the reference configuration and the test plan.
+- Claude Code owns `core/` and `api/`. Re-export the logic functions from `core/__init__.py` and verify each winning path in the API.
+- Codex owns `learning/`. Start with `load_policy(None)` for uniform search. Training will write `checkpoints/policy.pt` locally.
+- Antigravity owns `frontend/`. Use [the shared fixture](fixtures/search_response.json) until the API is ready. It illustrates a one-step search for `P -> (Q -> P)` with horizon 1. The probabilities and verification flag are sample data.
 
-## Plans
+## Run the demo once integrated
 
-The first goal is to reproduce the paper's experiments and compare the results with its published numbers. After that, possible directions include changes to the model architecture, larger runs, and formal systems more expressive than propositional logic.
+Start the server with `uvicorn api.main:app --port 8000`. The frontend uses `http://localhost:5173`. To exercise the API directly, run
+
+```sh
+curl -X POST http://localhost:8000/api/search \
+  -H 'Content-Type: application/json' \
+  -d '{"goal":"P -> P","horizon":7,"budget":256}'
+```
+
+Compare the number of expansion events for the trained and uniform policies. Highlight the winning path only after verification.

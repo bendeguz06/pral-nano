@@ -1,0 +1,13 @@
+{
+  "status": "solved",
+  "nodes": [
+    {"id": 0, "parent": null, "action": null, "p": 1.0, "stack": []},
+    {"id": 1, "parent": 0, "action": "Ax1", "p": 0.41, "stack": ["x0 -> x1 -> x0"]},
+    {"id": 2, "parent": 0, "action": "Ax2", "p": 0.37, "stack": ["(x0 -> x1 -> x2) -> (x0 -> x1) -> x0 -> x2"]},
+    {"id": 3, "parent": 0, "action": "Ax3", "p": 0.22, "stack": ["(~x0 -> ~x1) -> x1 -> x0"]}
+  ],
+  "events": [
+    {"expand": 0, "mask": [true, true, true, false], "probs": [0.41, 0.37, 0.22, 0.0], "children": [1, 2, 3]}
+  ],
+  "proof": {"node_ids": [0, 1], "actions": ["Ax1"], "verified": true}
+}
