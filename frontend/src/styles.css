@@ -1,0 +1,38 @@
+:root {
+  --bg: #0b0f14;
+  --panel: #121820;
+  --line: #243040;
+  --text: #d6dde6;
+  --muted: #7d8a99;
+  --edge: #3a4a5e;
+  --accent: #5aa9ff;
+  --green: #3fd07a;
+  --red: #ff5d5d;
+  --amber: #f2b84b;
+  --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+.canvas { position: relative; flex: 1; min-height: 0; display: flex; }
+.tree { flex: 1; width: 100%; height: 100%; display: block; cursor: grab; background: var(--bg); }
+.tree:active { cursor: grabbing; }
+
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.2; }
+
+.node { cursor: pointer; }
+.node .card { stroke-width: 1.2; }
+.node.expanded .card { fill: #18324f; stroke: var(--accent); }
+.node.frontier .card { fill: var(--bg); stroke: #5b6878; stroke-dasharray: 3 2; }
+.node .sep { stroke: inherit; stroke: #2d3a4a; }
+.node text { dominant-baseline: central; font-family: var(--mono); font-size: 11px; fill: var(--text); }
+.node .depth { text-anchor: middle; fill: var(--muted); font-size: 10px; }
+.node.frontier .formula { fill: #a9b4c0; }
+.node:hover .card { stroke-width: 2; }
+.node.selected .card { stroke: #fff; stroke-width: 2.4; }
+
+/* Level of detail: hide text when zoomed far out. */
+.tree.lod-low text { display: none; }
