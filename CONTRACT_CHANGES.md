@@ -16,3 +16,7 @@ Goal 1 shows the trained policy's expansion count next to the uniform policy's. 
 - `"checkpoint"` with no checkpoint file returns 503. `"uniform"` always uses `load_policy(None)`.
 - Response body unchanged. The `X-Policy` header names the policy that ran.
 - Learning: no change. Frontend: send two requests (default and `"uniform"`) to compare on any goal.
+
+## 2026-12-14: expose `X-Policy` through CORS (proposed by frontend)
+
+The browser cannot read `X-Policy` from a cross-origin response unless the server lists it in `Access-Control-Expose-Headers`. With the current `CORSMiddleware`, `response.headers.get("X-Policy")` returns `null` on `http://localhost:5173`, so the viewer shows "Policy: unknown". Fix (api/, one line): `CORSMiddleware(..., expose_headers=["X-Policy"])`. No change to the body or other roles.

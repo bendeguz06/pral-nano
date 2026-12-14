@@ -1,0 +1,132 @@
+/* Matches the personal site: Raleway, off-white, ink, one muted purple accent, 1px hairlines. */
+@font-face {
+  font-family: Raleway;
+  src: url("/fonts/raleway.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --bg: #fcfbfc;
+  --ink: #252423;
+  --muted: #605b62;
+  --faint: #9a949c;
+  --accent: #684776;
+  --line: #d9d6da;
+  --edge: #c4bfc6;
+  --red: #a23b3b;
+  --font: Raleway, system-ui, sans-serif;
+  --formula: "Cambria Math", "STIX Two Math", "Latin Modern Math", math, serif;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--font); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.muted { color: var(--muted); }
+.formula { font-family: var(--formula); }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+
+/* Masthead */
+.masthead {
+  display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+  padding: 1rem 1.5rem; border-bottom: 1px solid var(--line);
+}
+.signature { font-weight: 600; font-size: 1.2rem; }
+.goalform { display: flex; align-items: center; gap: .6rem; flex: 1; justify-content: center; }
+.goalform input {
+  width: min(22rem, 100%); padding: .35rem .7rem; font: 1.05rem var(--formula); color: var(--ink);
+  background: transparent; border: 1px solid var(--line); border-radius: .25rem;
+}
+.goalform input:focus { border-color: var(--accent); outline: none; }
+.goalform .formula { font-size: 1.1rem; }
+.tag { color: var(--accent); font-size: .85rem; letter-spacing: .045em; }
+.btn, .source, .speed {
+  font: inherit; color: var(--ink); background: transparent; cursor: pointer;
+  border: 1px solid var(--line); border-radius: .25rem; padding: .3rem .85rem;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); text-decoration: underline; }
+.btn:disabled { color: var(--faint); cursor: default; }
+.source, .speed { padding: .25rem .5rem; color: var(--muted); font-size: .9rem; }
+
+/* Canvas */
+.canvas { flex: 1; min-height: 0; display: flex; }
+.message { margin: auto; max-width: 36rem; padding: 1.5rem; text-align: center; }
+.message.error p:first-child { color: var(--red); }
+.viewer { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.statusline {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  padding: .55rem 1.5rem; border-bottom: 1px solid var(--line); font-size: .95rem; min-height: 2.6rem;
+}
+.sep { color: var(--faint); }
+.verified { color: var(--accent); font-weight: 600; }
+.failed { color: var(--red); font-weight: 600; }
+.steps { margin-left: 1rem; }
+.steps span + span::before { content: " → "; color: var(--faint); }
+.replay { display: flex; align-items: center; gap: .9rem; }
+.policy { font-size: .9rem; }
+.link {
+  font: inherit; font-size: .95rem; color: var(--accent); background: none; border: 0; padding: 0;
+  cursor: pointer; text-underline-offset: .2em;
+}
+.link:hover:not(:disabled) { text-decoration: underline; }
+.link:disabled { color: var(--faint); cursor: default; }
+.body { flex: 1; min-height: 0; display: flex; }
+.stage { flex: 1; min-width: 0; display: flex; }
+
+/* Tree */
+.tree { flex: 1; width: 100%; height: 100%; display: block; cursor: grab; background: var(--bg); }
+.tree:active { cursor: grabbing; }
+.edge path { fill: none; stroke: var(--edge); }
+.edge text { font: 9.5px var(--font); fill: var(--faint); text-anchor: end; }
+.node { cursor: pointer; }
+.node .hit { fill: transparent; }
+.node text { dominant-baseline: central; fill: var(--ink); }
+.node .formula { font-size: 12px; }
+.node .depth { font: 9.5px var(--font); fill: var(--faint); }
+.node.expanded .dot { fill: var(--ink); }
+.node.frontier .dot { fill: var(--bg); stroke: var(--faint); stroke-width: 1.2; }
+.node.frontier .formula { fill: var(--muted); }
+.node:hover .formula { text-decoration: underline; }
+.node.current .dot { fill: var(--accent); stroke: var(--accent); stroke-width: 5; stroke-opacity: .25; }
+.node.selected .formula { fill: var(--accent); font-weight: 600; }
+
+/* Proof path in the accent colour, everything else faded. */
+.has-proof { --hl: var(--accent); }
+.has-proof.proof-bad { --hl: var(--red); }
+.has-proof .node:not(.proof), .has-proof .edge:not(.proof) { opacity: .28; }
+.edge.proof path { stroke: var(--hl); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.edge.proof text { fill: var(--hl); }
+.node.proof .dot { fill: var(--hl); stroke: var(--hl); }
+.node.proof .formula { fill: var(--hl); font-weight: 600; }
+.tree.lod-low text { display: none; }
+
+/* Inspector */
+.inspector {
+  width: 22rem; flex: none; overflow-y: auto; padding: 1rem 1.25rem 1.5rem;
+  border-left: 1px solid var(--line); background: var(--bg);
+}
+.inspector header { display: flex; align-items: baseline; justify-content: space-between; }
+.inspector h2 { margin: 0; font-size: 1.3rem; font-weight: 500; letter-spacing: -.02em; }
+.inspector h3 { margin: 1.4rem 0 .4rem; font-size: .85rem; font-weight: 500; color: var(--accent); letter-spacing: .045em; }
+.inspector .hint { color: var(--faint); letter-spacing: 0; }
+.close { background: none; border: 0; color: var(--muted); font-size: 1.4rem; cursor: pointer; line-height: 1; }
+.close:hover { color: var(--accent); }
+.meta { display: grid; grid-template-columns: auto 1fr; gap: .15rem 1rem; margin: .8rem 0 0; font-size: .92rem; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; }
+.stack { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.stack li {
+  counter-increment: s; display: flex; gap: .6rem; align-items: baseline; padding: .4rem 0;
+  border-top: 1px solid var(--line);
+}
+.stack li::before { content: counter(s); color: var(--faint); font-size: .8rem; }
+.stack code { font: 1rem var(--formula); word-break: break-word; flex: 1; }
+.stack .tag { font-size: .75rem; }
+.probs { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.probs tr + tr { border-top: 1px solid var(--line); }
+.probs th { text-align: left; font-weight: 500; width: 2.8rem; padding: .35rem 0; }
+.probs .bar { width: 100%; padding: 0 .6rem; }
+.probs .bar span { display: block; height: 2px; background: var(--accent); min-width: 1px; }
+.probs .num { text-align: right; width: 3rem; font-variant-numeric: tabular-nums; }
+.probs .masked th, .probs .na { color: var(--faint); }
+.probs .na { font-style: italic; padding-left: .6rem; }
