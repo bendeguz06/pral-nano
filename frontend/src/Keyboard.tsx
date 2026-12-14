@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { pretty } from "./trace";
+import { IN_BROWSER } from "./api";
 
 type Props = {
   value: string;
@@ -98,7 +99,9 @@ export default function Composer({ value, onChange, problem, onRun, running, onS
   );
 }
 
+/** Hidden on the public site, which has no local API to configure. */
 export function SettingsButton({ onClick }: { onClick: () => void }) {
+  if (IN_BROWSER) return <span className="icon-btn" aria-hidden="true" style={{ visibility: "hidden" }} />;
   return (
     <button type="button" className="icon-btn" onClick={onClick} aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true">
