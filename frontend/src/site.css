@@ -115,3 +115,4 @@ p { margin: .65em 0 0; }
   .pral-nano { grid-template-columns: minmax(0, 1fr); }
   .pral-nano > section + section { border-top: 1px solid var(--line); }
 }
+.pral-nano > header p.paper { margin-top: .5rem; font-size: 1rem; color: var(--muted); }

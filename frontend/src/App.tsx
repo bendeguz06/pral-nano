@@ -100,6 +100,7 @@ function Viewer({ trace, goal, settings, run, onSettings, onClose }: ViewerProps
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
+    el.focus(); // showModal focuses the back button, which then looks pressed on touch screens
     return () => el.close();
   }, []);
 
@@ -142,7 +143,7 @@ function Viewer({ trace, goal, settings, run, onSettings, onClose }: ViewerProps
     : trace.status === "cutoff" ? "Budget reached" : "Search exhausted";
 
   return (
-    <dialog ref={dialog} aria-label="Proof search" className="viewer" onCancel={(e) => {
+    <dialog ref={dialog} tabIndex={-1} aria-label="Proof search" className="viewer" onCancel={(e) => {
       if (sel === null) onClose();
       else { e.preventDefault(); setSelected(null); }
     }}>
